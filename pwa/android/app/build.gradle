@@ -7,14 +7,19 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// versionName comes from pwa/package.json. versionCode is minutes since 2026-01-01 UTC, so every build is
+// higher than the last on any machine and Android always accepts it as an update.
+def appVersionName = new groovy.json.JsonSlurper().parse(file("../../package.json")).version
+def appVersionCode = (int) ((System.currentTimeMillis() - Date.parse("yyyy-MM-dd'T'HH:mm:ssX", "2026-01-01T00:00:00Z").time) / 60000L)
+
 android {
     namespace = "org.abundanceprotocol.local"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "org.abundanceprotocol.local"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -2,8 +2,12 @@
 
 import { apiFetch } from "@/local/apiFetch";
 import { saveTextFile } from "@/local/saveFile";
+import { readLastAutoBackup, type AutoBackupRecord } from "@/local/autoBackup";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Upload } from "./Icons";
+
+const formatWhen = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 type SettingsTab = "backup" | "calendar" | "account" | "sharing" | "danger";
 
@@ -31,11 +35,13 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
   const [resetConfirm, setResetConfirm] = useState("");
   const [resetting, setResetting] = useState(false);
   const [storageUsage, setStorageUsage] = useState<string | null>(null);
+  const [lastAutoBackup, setLastAutoBackup] = useState<AutoBackupRecord | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setActiveTab(initialTab === "danger" ? "danger" : "backup");
     setError(null);
+    setLastAutoBackup(readLastAutoBackup());
     navigator.storage
       ?.estimate?.()
       .then(({ usage, quota }) => {
@@ -298,6 +304,23 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
                   Your data is stored only in this browser on this device. Use a backup file to move it to
                   another device or browser.
                   {storageUsage ? <><br />{storageUsage}.</> : null}
+                </p>
+                {lastAutoBackup ? (
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: 12,
+                      lineHeight: 1.5,
+                      color: lastAutoBackup.error ? "var(--accent-red, #ef4444)" : "var(--text-secondary)",
+                    }}
+                  >
+                    {lastAutoBackup.error
+                      ? `Automatic backup before updating to ${lastAutoBackup.version} failed (${formatWhen(lastAutoBackup.at)}): ${lastAutoBackup.error}. It will be retried next time the app opens.`
+                      : `Last automatic backup: ${lastAutoBackup.location}/${lastAutoBackup.file} (${formatWhen(lastAutoBackup.at)}).`}
+                  </p>
+                ) : null}
+                <p style={{ margin: 0, fontSize: 11, color: "var(--text-muted)" }}>
+                  Version {__APP_VERSION__} · built {formatWhen(__BUILD_ID__)}
                 </p>
 
                 {importPreview && (

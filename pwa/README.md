@@ -35,7 +35,21 @@ npm install
 npm run apk     # → android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-**Updating:** install a newer APK over the old one; your data is kept. Every build is signed with the key in `android/app/debug.keystore`, so updates install over the existing app. An APK signed with any other key won't, and uninstalling the app to get round that **deletes its data**, so keep that file and download a backup before updating.
+### Updating the app
+
+1. Ask for the change (for example in a Claude Code session) and get the new `AbundanceLocal-<version>.apk`.
+2. Open it on the phone and tap **Update**. Don't uninstall first, because uninstalling deletes the app's data.
+3. Open the app. Before it touches your data, the new version saves a full backup to **Documents/Abundance** (`backup-<date>-before-v<version>.json`). It keeps the newest 5 there. On Android 8–10 it asks for storage permission the first time. If Documents can't be written, the backup goes to the app's private storage instead.
+4. **Settings → Backup** shows the installed version and where the last automatic backup went, or why it failed.
+
+**Restoring from an automatic backup:** Settings → Backup → Restore, then pick the file from Documents/Abundance.
+
+Updates install over the existing app because every build:
+- keeps the app ID `org.abundanceprotocol.local`;
+- is signed with `android/app/debug.keystore`;
+- gets a higher `versionCode` (minutes since 2026-01-01).
+
+An APK signed with any other key won't install over this one, so keep that keystore file.
 
 In the Android app, **Download backup** and mind-map **Export** open the Android share sheet, so you can save the file to Drive or Files, or send it somewhere. Data is stored inside the app and is removed if you uninstall it or use **Clear storage** in Android's app settings.
 

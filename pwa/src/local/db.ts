@@ -19,6 +19,7 @@ let dbPromise: Promise<LocalDB> | null = null;
 
 export function getDB(): Promise<LocalDB> {
   if (!dbPromise) {
+    // Schema changes: bump the version and migrate additively in upgrade(db, oldVersion); never delete or clear stores.
     dbPromise = openDB<AbundanceDB>("abundance-local", 1, {
       upgrade(db) {
         db.createObjectStore("sections", { keyPath: "_id" });

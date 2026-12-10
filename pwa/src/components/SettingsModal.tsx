@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "@/local/apiFetch";
+import { saveTextFile } from "@/local/saveFile";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Upload } from "./Icons";
 
@@ -57,16 +58,8 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
       const res = await apiFetch("/api/backup/export");
       if (!res.ok) throw new Error("Export failed");
       const data = await res.json();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
       const date = new Date().toISOString().slice(0, 10);
-      a.download = `project-manager-backup-${date}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      await saveTextFile(`project-manager-backup-${date}.json`, JSON.stringify(data, null, 2));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Export failed");
     } finally {
@@ -295,7 +288,7 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
                       id="settings-backup-file-input"
                       ref={fileRef}
                       type="file"
-                      accept=".json,application/json"
+                      accept=".json,application/json,application/octet-stream,text/plain"
                       onChange={handleFileSelect}
                       style={{ display: "none" }}
                     />

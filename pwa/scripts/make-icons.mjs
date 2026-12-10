@@ -1,13 +1,11 @@
-// Writes the app icons (SVG + PNGs) into public/. Pure Node, no image libraries.
-import { writeFileSync, mkdirSync } from "node:fs";
+// Writes the app icons into public/ and, if the Android project exists, its launcher icons.
+// Pure Node, no image libraries.
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
 const BG = [0x1a, 0x1d, 0x23];
 const FG = [0x4b, 0x9c, 0xf5];
 const ACCENT = [0xf5, 0x9e, 0x0b];
-
-const out = new URL("../public/", import.meta.url);
-mkdirSync(out, { recursive: true });
 
 // Shape in a 0..1 unit square: a peak (triangle) with a critical-path dot at its apex.
 function shade(x, y, inset) {
@@ -26,9 +24,11 @@ function shade(x, y, inset) {
   return null;
 }
 
-function png(size, { maskable }) {
-  const inset = maskable ? 0.18 : 0.1;
-  const radius = maskable ? 0 : 0.22;
+/**
+ * `inset`: margin around the glyph (fraction of size). `radius`: corner radius of the tile
+ * (0 = square, 0.5 = circle). `background`: false leaves everything but the glyph transparent.
+ */
+function png(size, { inset, radius, background = true }) {
   const raw = Buffer.alloc(size * (size * 4 + 1));
   for (let py = 0; py < size; py++) {
     raw[py * (size * 4 + 1)] = 0;
@@ -38,7 +38,8 @@ function png(size, { maskable }) {
       const cx = Math.min(Math.max(x, radius), 1 - radius);
       const cy = Math.min(Math.max(y, radius), 1 - radius);
       const inside = (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2;
-      const color = inside ? (shade(x, y, inset) ?? BG) : null;
+      const glyph = inside ? shade(x, y, inset) : null;
+      const color = glyph ?? (inside && background ? BG : null);
       const o = py * (size * 4 + 1) + 1 + px * 4;
       if (color) {
         raw[o] = color[0];
@@ -80,12 +81,17 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-writeFileSync(new URL("icon-192.png", out), png(192, { maskable: false }));
-writeFileSync(new URL("icon-512.png", out), png(512, { maskable: false }));
-writeFileSync(new URL("icon-512-maskable.png", out), png(512, { maskable: true }));
-writeFileSync(new URL("apple-touch-icon.png", out), png(180, { maskable: true }));
+const TILE = { inset: 0.1, radius: 0.22 };
+const MASKABLE = { inset: 0.18, radius: 0 };
+
+const pub = new URL("../public/", import.meta.url);
+mkdirSync(pub, { recursive: true });
+writeFileSync(new URL("icon-192.png", pub), png(192, TILE));
+writeFileSync(new URL("icon-512.png", pub), png(512, TILE));
+writeFileSync(new URL("icon-512-maskable.png", pub), png(512, MASKABLE));
+writeFileSync(new URL("apple-touch-icon.png", pub), png(180, MASKABLE));
 writeFileSync(
-  new URL("icon.svg", out),
+  new URL("icon.svg", pub),
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <rect width="100" height="100" rx="22" fill="#1a1d23"/>
   <path d="M50 30 L77 72 L23 72 Z M50 43 L66 63 L34 63 Z" fill="#4b9cf5" fill-rule="evenodd"/>
@@ -93,4 +99,22 @@ writeFileSync(
 </svg>
 `
 );
-console.log("Icons written to public/");
+console.log("Web icons written to public/");
+
+const res = new URL("../android/app/src/main/res/", import.meta.url);
+if (existsSync(res)) {
+  // Launcher icon is 48dp; the adaptive-icon foreground layer is 108dp with the glyph kept
+  // inside the central 66dp safe zone (inset ≈ 0.3) so every launcher mask leaves it intact.
+  const densities = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+  for (const [name, scale] of Object.entries(densities)) {
+    const dir = new URL(`mipmap-${name}/`, res);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(new URL("ic_launcher.png", dir), png(48 * scale, TILE));
+    writeFileSync(new URL("ic_launcher_round.png", dir), png(48 * scale, { inset: 0.14, radius: 0.5 }));
+    writeFileSync(
+      new URL("ic_launcher_foreground.png", dir),
+      png(108 * scale, { inset: 0.3, radius: 0, background: false })
+    );
+  }
+  console.log("Android launcher icons written to android/app/src/main/res/");
+}

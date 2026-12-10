@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "@/local/apiFetch";
+import { saveTextFile } from "@/local/saveFile";
 import React, {
   createContext,
   useCallback,
@@ -3389,17 +3390,11 @@ export default function MindMapsView() {
   );
 
   const downloadMapFile = useCallback((map: MindMapDocument) => {
-    const blob = new Blob([serializeMindMapFile(map)], {
-      type: "application/json;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = mindMapDownloadFilename(map.title || "Untitled Map");
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    void saveTextFile(
+      mindMapDownloadFilename(map.title || "Untitled Map"),
+      serializeMindMapFile(map),
+      "application/json;charset=utf-8"
+    );
   }, []);
 
   const importFileInputRef = useRef<HTMLInputElement>(null);
@@ -3785,7 +3780,7 @@ export default function MindMapsView() {
             <input
               ref={importFileInputRef}
               type="file"
-              accept=".json,application/json,.abundance-mindmap.json"
+              accept=".json,application/json,.abundance-mindmap.json,application/octet-stream,text/plain"
               style={{ display: "none" }}
               onChange={(e) => {
                 const file = e.target.files?.[0];

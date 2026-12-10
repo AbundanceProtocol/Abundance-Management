@@ -1,0 +1,8 @@
+{
+  "appId": "org.abundanceprotocol.local",
+  "appName": "Abundance Local",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#1a1d23"
+  }
+}

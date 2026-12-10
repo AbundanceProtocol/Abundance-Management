@@ -39,3 +39,7 @@ yarn-error.log*
 next-env.d.ts
 
 data/
+
+# offline PWA
+/pwa/node_modules
+/pwa/dist

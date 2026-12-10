@@ -1,0 +1,600 @@
+@import "tailwindcss";
+
+:root {
+  --bg-primary: #1a1d23;
+  --bg-secondary: #22262e;
+  --bg-tertiary: #2a2e37;
+  --bg-hover: #2f3440;
+  --bg-active: #353a45;
+  --border-color: #353a45;
+  --border-subtle: #2a2e37;
+  --text-primary: #e4e6ea;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+  --accent-blue: #4b9cf5;
+  --accent-amber: #f59e0b;
+  --accent-green: #22c55e;
+  --accent-red: #ef4444;
+  --accent-purple: #a855f7;
+  --critical-path: #f59e0b;
+  --tag-bg: #374151;
+  --tag-text: #9ca3af;
+
+  /* React Flow theme overrides (zoom/fit controls default to light-mode colors otherwise) */
+  --xy-controls-button-background-color: #3a4050;
+  --xy-controls-button-background-color-hover: #4a5166;
+  --xy-controls-button-color: #ffffff;
+  --xy-controls-button-color-hover: #ffffff;
+  --xy-controls-button-border-color: #565e70;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+    Ubuntu, Cantarell, sans-serif;
+  margin: 0;
+  padding: 0;
+}
+
+::selection {
+  background: var(--accent-blue);
+  color: white;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-primary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+input, textarea, select {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+input:focus, textarea:focus, select:focus {
+  border-color: var(--accent-blue);
+}
+
+button {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* Clickable row: pointer (drag handle / inputs keep their own cursors) */
+.task-row-inner {
+  cursor: pointer;
+}
+ 
+/* Task row hover effects */
+.task-row-inner:hover {
+  background: var(--bg-hover) !important;
+}
+
+.task-row-inner:hover .drag-handle {
+  opacity: 1 !important;
+}
+
+/* Drag disabled (locked parent, zoom anchor, etc.): keep grip hidden on touch “always visible” layouts */
+.task-row-inner.task-row-drag-disabled .drag-handle {
+  visibility: hidden !important;
+  pointer-events: none !important;
+  opacity: 0 !important;
+}
+
+/* Touch / coarse pointers: no hover, so keep drag handle and row actions visible */
+@media (hover: none) and (pointer: coarse) {
+  .task-row-inner .drag-handle,
+  .task-row-inner .task-actions {
+    opacity: 1 !important;
+  }
+
+  .task-row-inner.task-row-drag-disabled .drag-handle {
+    visibility: hidden !important;
+    pointer-events: none !important;
+    opacity: 0 !important;
+  }
+
+  .task-row-inner .drag-handle {
+    touch-action: none;
+    min-width: 36px;
+    min-height: 36px;
+    margin-top: 0;
+    align-self: center;
+    justify-content: center;
+  }
+}
+
+/* Narrow viewports: match checkbox row height (22px); center grip icon with circle */
+@media (max-width: 768px) {
+  .task-row-inner .drag-handle {
+    min-width: 0 !important;
+    min-height: 0 !important;
+    align-self: flex-start;
+    margin-top: 0.12em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+}
+
+@media (max-width: 768px) and (hover: none) and (pointer: coarse) {
+  .task-row-inner .drag-handle {
+    min-width: 22px !important;
+    min-height: 22px !important;
+    max-height: 22px;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+}
+
+.task-row-inner:hover .task-actions {
+  opacity: 1 !important;
+}
+
+/* Narrow screens: overflow (⋮) replaces inline actions — trigger stays visible (no hover) */
+.task-actions-mobile-wrap .task-actions-menu-trigger {
+  opacity: 1 !important;
+}
+
+.task-actions-menu-panel button:hover,
+.task-actions-menu-panel a:hover {
+  background: var(--bg-hover);
+}
+
+/* Prominent zoom chip (board: task only) — always visible, brightens on row hover */
+.task-row-zoom-chip {
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.task-row-inner:hover .task-row-zoom-chip {
+  background: rgba(59, 130, 246, 0.42) !important;
+  border-color: rgba(147, 197, 253, 0.65) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 1px 4px rgba(59, 130, 246, 0.25);
+}
+
+.task-row-selected .task-row-inner {
+  background: var(--bg-active) !important;
+}
+
+.task-row-overlay {
+  background: var(--bg-secondary);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  opacity: 0.95;
+}
+
+.task-row-overlay .drag-handle {
+  opacity: 1 !important;
+}
+
+/* Section header hover */
+.section-header:hover {
+  background: var(--bg-hover);
+}
+
+.section-header:hover .section-add-btn {
+  opacity: 1 !important;
+}
+
+/* Section title: needs a flex min-width:0 wrapper or long names wrap one word per line */
+.section-header {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 6px;
+}
+
+.section-header-title-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.section-header-title-btn,
+.section-header-title-input {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.section-header-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1023px) {
+  .section-header-toolbar {
+    flex: 1 1 100%;
+    padding-left: 24px;
+    box-sizing: border-box;
+  }
+
+  .section-header-spacer {
+    display: none;
+  }
+}
+
+/* Spinner */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Smooth transitions */
+.task-row {
+  transition: padding-left 0.15s ease;
+}
+
+/* Task row layout */
+.task-row-inner {
+  padding: 6px 10px 6px 0;
+  gap: 4px;
+  min-height: 40px;
+}
+
+.task-zoom-task-list {
+  padding-left: 0;
+}
+
+.task-row-inner.task-row-inner--task-zoom-narrow {
+  gap: 0;
+  padding-left: 0;
+  padding-right: 6px;
+}
+
+.task-row-circle-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+@media (max-width: 768px) {
+  .task-zoom-task-list {
+    padding-left: 0;
+  }
+
+  .task-row-inner {
+    gap: 2px;
+    padding: 6px 8px 6px 0;
+  }
+
+  .task-row-inner.task-row-inner--task-zoom-narrow {
+    gap: 0;
+    padding-left: 0;
+    padding-right: 6px;
+  }
+}
+
+.task-row-text-stack {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.task-row-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* Title + zoom: zoom stays flush after title text; lead grows so meta stays on the right */
+.task-row-title-lead {
+  min-width: 0;
+}
+
+/* Keep priority / dates on one horizontal strip; scroll on narrow screens instead of stacking */
+.task-row-title-meta {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+@media (max-width: 1023px) {
+  .task-row-circle-row {
+    gap: 8px;
+  }
+
+  .task-row-title-row {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .task-row-title-meta {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-width: min(220px, 48vw);
+    padding-bottom: 1px;
+    gap: 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .task-row-title-meta::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .task-row-circle-row {
+    gap: 6px;
+  }
+}
+
+.task-row-notes-wrap {
+  padding: 0 0 2px;
+}
+
+.task-row-notes-toggle {
+  margin: 4px 0 0;
+}
+
+/* URL line under title; ~70% scale vs prior; label capped at ~18 chars (+ ellipsis) */
+.task-row-link-wrap {
+  padding: 1px 4px 0;
+  max-width: 100%;
+}
+
+.task-row-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.task-row-link {
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: 12.6ch;
+  max-width: 100%;
+  font-size: 9px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: #93c5fd;
+  text-decoration: none;
+  padding: 5px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  background: rgba(75, 156, 245, 0.22);
+  border: 1px solid rgba(75, 156, 245, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 1px 1px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: top;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.task-row-link:hover {
+  color: #bfdbfe;
+  background: rgba(75, 156, 245, 0.34);
+  border-color: rgba(120, 180, 250, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 1px 4px rgba(75, 156, 245, 0.15);
+}
+
+.task-row-link:active {
+  background: rgba(75, 156, 245, 0.26);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.task-row-link:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 1px;
+}
+
+/* Task title: base 14px, desktop +2px (16px) */
+.task-row-title,
+.task-row-title-input {
+  font-size: 14px;
+}
+
+@media (min-width: 1024px) {
+  .task-row-title,
+  .task-row-title-input {
+    font-size: 16px;
+  }
+}
+
+/* Notes under task: slightly smaller, muted */
+.task-row-notes {
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: text;
+}
+
+/* max-height works with pre-wrap; -webkit-line-clamp does not */
+.task-row-notes-clamp {
+  max-height: calc(2 * 1.45em);
+  overflow: hidden;
+}
+
+/* Hint the strip below a row where drop = after / long-hover = nest */
+.task-row:hover + .nest-drop-zone {
+  border-top-color: rgba(255, 255, 255, 0.06);
+}
+
+/* Completion circle: clearer hover / focus (keeps inline border color) */
+.task-row-checkbox:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 0 0 1px rgba(255, 255, 255, 0.12);
+  filter: brightness(1.06);
+}
+
+.task-row-checkbox:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+/* Task workspace: markdown frames */
+.workspace-md {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.workspace-md h1,
+.workspace-md h2,
+.workspace-md h3 {
+  margin: 0.6em 0 0.35em;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.workspace-md h1 {
+  font-size: 1.15em;
+}
+
+.workspace-md h2 {
+  font-size: 1.05em;
+}
+
+.workspace-md h3 {
+  font-size: 1em;
+}
+
+.workspace-md p {
+  margin: 0.35em 0;
+}
+
+.workspace-md ul,
+.workspace-md ol {
+  margin: 0.35em 0;
+  padding-left: 1.2em;
+}
+
+.workspace-md a {
+  color: var(--accent-blue);
+  word-break: break-all;
+}
+
+.workspace-md code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+  background: var(--bg-tertiary);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+
+.workspace-md pre {
+  margin: 0.5em 0;
+  padding: 8px;
+  background: var(--bg-tertiary);
+  border-radius: 6px;
+  overflow: auto;
+}
+
+.workspace-md pre code {
+  padding: 0;
+  background: none;
+}
+
+/* Mind map node hover actions */
+.react-flow__node:hover .mindmap-node-actions {
+  opacity: 1 !important;
+}
+
+/* Mind map zoom/fit controls: restyle to match the dark theme (default is white-on-white, low contrast).
+   The --xy-controls-* variables above are the officially supported override; these rules are a
+   belt-and-suspenders fallback in case anything else sets those variables closer to the element. */
+.react-flow__controls-button {
+  background: #3a4050 !important;
+  border-bottom: 1px solid #565e70 !important;
+  color: #ffffff !important;
+}
+
+.react-flow__controls-button:hover {
+  background: #4a5166 !important;
+}
+
+.react-flow__controls-button svg,
+.react-flow__controls-button svg path {
+  fill: #ffffff !important;
+  color: #ffffff !important;
+}
+
+/* Mind map link anchors (handles on each edge) */
+.react-flow__node .mindmap-handle {
+  /* Keep handles functional but visually minimal/invisible. */
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  opacity: 0 !important;
+  transition: none;
+}
+
+/* Recurring daily notes: timer finished — pulse note border green */
+@keyframes recurring-notes-timer-done {
+  0%,
+  100% {
+    border-color: var(--border-color);
+    box-shadow: none;
+  }
+  50% {
+    border-color: var(--accent-green);
+    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.4);
+  }
+}
+
+.recurring-notes-text--timer-done {
+  animation: recurring-notes-timer-done 0.55s ease-in-out 6;
+}
+
+/* Recurring notes timer: running state looks like plain text (hide number spinners) */
+.recurring-notes-timer-input-flat {
+  -moz-appearance: textfield;
+}
+.recurring-notes-timer-input-flat::-webkit-outer-spin-button,
+.recurring-notes-timer-input-flat::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}

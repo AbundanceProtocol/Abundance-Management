@@ -1,7 +1,7 @@
 {
   "name": "abundance-local",
   "productName": "Abundance Local",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "Abundance Local: offline task manager",
   "author": "Abundance",
   "private": true,

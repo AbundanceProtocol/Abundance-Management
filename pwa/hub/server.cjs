@@ -8,7 +8,9 @@ const crypto = require("node:crypto");
 const MAX_BODY = 64 * 1024 * 1024;
 
 /**
- * @param {{ hub: ReturnType<typeof import("./syncCore.cjs").createHub>, getKey: () => string, port?: number, host?: string }} opts
+ * @typedef {{ url: string, title: string, category: string, comment: string }} SharedLink
+ * @typedef {(req: { method: "GET" } | { method: "POST", link: SharedLink }) => Promise<{ status: number, body: unknown }>} ShareHandler
+ * @param {{ hub: ReturnType<typeof import("./syncCore.cjs").createHub>, getKey: () => string, port?: number, host?: string, onShare?: ShareHandler }} opts
  */
 function startHubServer(opts) {
   const failures = new Map(); // ip -> { count, since }
@@ -35,6 +37,52 @@ function startHubServer(opts) {
     else f.count++;
   }
 
+  /**
+   * Browser extension on this PC saving a link (like the phone's share sheet). No key, so it is
+   * limited to: requests from this PC (loopback), addressed to localhost (blocks DNS rebinding),
+   * and, for saving, sent by a browser extension: browsers always send Origin on POST, and web
+   * pages can't claim a chrome-extension:// origin.
+   */
+  function handleShare(req, res, send) {
+    const remote = req.socket.remoteAddress || "";
+    const loopback = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
+    const host = String(req.headers.host || "").replace(/:\d+$/, "");
+    const origin = String(req.headers.origin || "");
+    const fromExtension = /^(chrome|moz|edge)-extension:\/\//.test(origin);
+    if (!opts.onShare) return send(404, { error: "Not found" });
+    if (!loopback || !["127.0.0.1", "localhost", "[::1]"].includes(host)) {
+      return send(403, { error: "Saving links only works from a browser on this PC." });
+    }
+    if (req.method === "GET") {
+      if (origin && !fromExtension) return send(403, { error: "Only the Abundance browser extension can use this." });
+      return opts.onShare({ method: "GET" }).then((r) => send(r.status, r.body), (e) => send(500, { error: String(e) }));
+    }
+    if (req.method !== "POST") return send(405, { error: "Method not allowed" });
+    if (!fromExtension) return send(403, { error: "Only the Abundance browser extension can use this." });
+    const chunks = [];
+    let size = 0;
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > 64 * 1024) {
+        send(413, { error: "Too large" });
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => {
+      if (res.writableEnded) return;
+      let body;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+      } catch {
+        return send(400, { error: "Invalid JSON" });
+      }
+      const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+      const link = { url: str(body.url, 4096).trim(), title: str(body.title, 500), category: str(body.category, 100), comment: str(body.comment, 5000) };
+      if (!/^https?:\/\//i.test(link.url)) return send(400, { error: "Only web addresses (http/https) can be saved." });
+      opts.onShare({ method: "POST", link }).then((r) => send(r.status, r.body), (e) => send(500, { error: String(e) }));
+    });
+  }
+
   const server = http.createServer((req, res) => {
     const send = (status, body) => {
       res.writeHead(status, {
@@ -53,6 +101,7 @@ function startHubServer(opts) {
     if (req.method === "GET" && url.pathname === "/") {
       return send(200, { app: "Abundance Local", ok: true, message: "The PC is reachable. Connect from the phone app." });
     }
+    if (url.pathname === "/share") return handleShare(req, res, send);
     if (!url.pathname.startsWith("/sync")) return send(404, { error: "Not found" });
 
     const ip = req.socket.remoteAddress || "?";

@@ -105,19 +105,43 @@ function openHub() {
   });
 }
 
+/**
+ * Links saved from the browser extension go through the app window, so they use the same code
+ * (and categories) as the phone's share sheet: see registerDesktopShare in src/local/desktopShare.ts.
+ * @type {import("../hub/server.cjs").ShareHandler}
+ */
+async function handleShare(req) {
+  if (!win || win.isDestroyed()) return { status: 503, body: { error: "Open Abundance Local and try again." } };
+  if (win.webContents.isLoading()) await new Promise((r) => win.webContents.once("did-finish-load", () => r(null)));
+  const arg = JSON.stringify(JSON.stringify(req));
+  const result = await win.webContents.executeJavaScript(
+    `window.__abundanceShare ? window.__abundanceShare(${arg}) : { status: 503, body: { error: "Abundance Local is still starting." } }`
+  );
+  if (req.method === "POST" && result && result.status === 201) showSavedNotice(req.link);
+  return result;
+}
+
+function showSavedNotice(link) {
+  if (process.platform === "win32" && tray && (!win || !win.isVisible())) {
+    tray.displayBalloon({ title: "Link saved", content: link.title || link.url, iconType: "info" });
+  }
+}
+
 async function applyPhoneSync() {
   if (server) {
     await new Promise((r) => server.close(() => r(null)));
     server = null;
   }
   serverError = null;
-  if (!settings.phoneSync) return;
+  // Always listen on this PC (the browser extension saves links through it); on the network only
+  // while phone sync is on.
+  const host = settings.phoneSync ? "0.0.0.0" : "127.0.0.1";
   try {
-    server = await startHubServer({ hub, getKey: () => settings.key, port: PORT });
+    server = await startHubServer({ hub, getKey: () => settings.key, port: PORT, host, onShare: handleShare });
   } catch (e) {
     serverError =
       e && e.code === "EADDRINUSE"
-        ? `Port ${PORT} is already in use by another program, so the phone can't sync.`
+        ? `Port ${PORT} is already in use by another program, so the phone and the browser extension can't reach this app.`
         : `Phone sync couldn't start: ${e instanceof Error ? e.message : String(e)}`;
   }
   refreshTrayMenu();

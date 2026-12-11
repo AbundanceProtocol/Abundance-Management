@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Save to Abundance</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icons/icon-32.png" alt="" width="20" height="20" />
+        <h1>Save to Abundance</h1>
+      </header>
+
+      <form id="form" hidden>
+        <label>
+          Title
+          <input id="title" aria-label="Title" autocomplete="off" />
+        </label>
+        <p id="url" class="url"></p>
+
+        <label>
+          Category
+          <select id="category" aria-label="Category"></select>
+        </label>
+        <input id="newCategory" aria-label="New category name" placeholder="New category name" hidden autocomplete="off" />
+
+        <label>
+          Comment
+          <textarea id="comment" aria-label="Comment" rows="3" placeholder="Optional"></textarea>
+        </label>
+
+        <button id="save" type="submit">Save to Links</button>
+      </form>
+
+      <p id="status" role="status"></p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

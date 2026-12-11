@@ -90,6 +90,12 @@ The Windows app (`AbundanceLocal-<version>-portable.exe`) is the same app as a d
 - Build the Windows app: `npm run desktop:portable` → `release/AbundanceLocal-<version>-portable.exe`. `npm run desktop:win` builds an NSIS installer instead, but it needs a working Wine when run on Linux.
 - Its data lives in `%APPDATA%\Abundance Local`. The IndexedDB copy is in the app's profile, and the hub copy is in `hub\hub.json` with daily copies. Backups go to `Documents\Abundance`. Replacing the `.exe` with a newer one keeps all of it.
 
+### Saving links from Chrome on the PC
+
+`chrome-extension/` is the **Save to Abundance** browser extension: the PC version of the phone's share button. It saves the current page, or a right-clicked link, into the Links section with a category and a comment. Install it with **Load unpacked**; see **[CHROME_EXTENSION.md](CHROME_EXTENSION.md)**.
+
+It posts to `http://127.0.0.1:8787/share` on the Windows app. The hub server (`hub/server.cjs`) accepts that only from this PC, with a localhost Host header and a browser-extension Origin. The main process then passes the link to the app window (`src/local/desktopShare.ts`), which saves it through the same `/api/links` route as the phone's share page.
+
 ## Your data
 
 - Without sync, data lives only on the device (and in the browser) where you entered it. Different browsers, devices or browser profiles each have their own separate data. The Windows and Android apps can share one database through sync (above).

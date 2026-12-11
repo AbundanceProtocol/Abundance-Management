@@ -241,6 +241,13 @@ function DesktopHubSettings() {
         <input type="checkbox" checked={s.startWithWindows} onChange={(e) => set({ startWithWindows: e.target.checked })} />
         Start with Windows (in the tray)
       </label>
+
+      <Heading>Save links from Chrome</Heading>
+      <p style={small}>
+        The "Save to Abundance" extension saves the page you're on, or a right-clicked link, into Links with a category
+        and comment, like the phone's share button. It's in the chrome-extension folder of the Windows download; see
+        CHROME_EXTENSION.md there for the 1-minute setup. It works while this app is open or in the tray.
+      </p>
     </>
   );
 }

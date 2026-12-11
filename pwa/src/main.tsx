@@ -6,6 +6,7 @@ import { isNativeApp } from "./local/saveFile";
 import { isDesktopApp } from "./local/desktopBridge";
 import { runPlatformPreUpdateBackup } from "./local/autoBackup";
 import { startSync } from "./local/sync";
+import { registerDesktopShare } from "./local/desktopShare";
 import "./globals.css";
 
 async function start() {
@@ -16,6 +17,7 @@ async function start() {
     // The Android and Windows apps ship their files inside the app, so they don't need the offline service worker.
     registerSW({ immediate: true });
   }
+  if (isDesktopApp) registerDesktopShare();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App />

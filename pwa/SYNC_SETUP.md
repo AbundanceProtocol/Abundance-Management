@@ -1,0 +1,57 @@
+# Using Abundance on your PC and phone (one shared database)
+
+The Windows app keeps the main copy of your data and runs a small sync service. The phone app syncs with it over your Wi-Fi, or from anywhere if you use Tailscale. There's no cloud service and no account.
+
+Each device keeps a full copy, so both keep working when they can't reach each other. Changes made in the meantime sync the next time they can. If the same task was changed on both devices, the most recent change is kept.
+
+## 1. Set up the Windows app
+
+1. Download `AbundanceLocal-<version>-portable.exe` and put it somewhere permanent, for example `Documents` or `C:\Apps`. It runs without installing.
+2. Double-click it. Windows SmartScreen may say it "protected your PC", because the app isn't signed. Click **More info → Run anyway**. This happens once for each new version.
+3. Windows Firewall asks whether to allow **Abundance Local** on networks. Tick **Private networks** and click **Allow**. Without this, the phone can't reach the PC.
+4. Optional: right-click the app on the taskbar and pin it, or create a shortcut on the desktop.
+
+Closing the window keeps the app running in the system tray (by the clock), so the phone can still sync. To quit it fully, right-click the tray icon and choose **Quit**. In **Settings → Sync** you can turn on **Start with Windows** so it's always ready.
+
+The PC's data is stored in `%APPDATA%\Abundance Local`. Backups go to `Documents\Abundance`. To update the app, replace the `.exe` with the new version: your data stays.
+
+## 2. Connect the phone
+
+1. In the Windows app, open **Settings → Sync**. It shows this PC's address (like `192.168.1.20:8787`) and a **pairing key**.
+2. On the phone (Android app 0.5.0 or later), open **Settings → Sync**. Enter the address and the pairing key, then tap **Connect**. The phone must be on the same Wi-Fi as the PC.
+3. If both devices already have tasks, the phone asks which data to keep:
+   - **Keep this phone's data**: the PC's copy is replaced. Choose this the first time if your tasks are on the phone.
+   - **Keep the PC's data**: the phone's copy is replaced.
+
+   Whichever side is replaced gets a backup file first.
+
+From now on, the two sync automatically:
+- when the app opens;
+- a couple of seconds after each change;
+- every 30 seconds while the app is open.
+
+The dot next to **Settings** shows the status. Green means synced, amber means waiting for the PC, and red means a problem: tap it for details.
+
+## 3. Optional: sync away from home with Tailscale
+
+Tailscale is a free app that links your own devices securely over the internet.
+
+1. Install Tailscale on the PC and the phone, and sign in to the same account on both.
+2. In the Windows app, **Settings → Sync** now also shows a **Tailscale** address (starting `100.`).
+3. On the phone, **Disconnect**, then connect again using the Tailscale address and the same pairing key. Nothing is lost.
+
+That address works at home too, so you can always use it.
+
+## Troubleshooting
+
+- **"PC not reachable":** the PC is off or asleep, the Windows app isn't running, or the phone is on a different network (mobile data, guest Wi-Fi). Your changes are kept and sync once the PC can be reached.
+- **Still not reachable on the same Wi-Fi:** the firewall prompt was probably dismissed. Open Windows Security → Firewall & network protection → Allow an app through firewall, find **Abundance Local** and tick **Private**. Also make sure Windows calls your Wi-Fi a *Private* network, not Public.
+- **"Wrong pairing key":** copy it again from the PC. If you click **New key** on the PC, every phone has to reconnect with the new key.
+- **The PC's address changed:** home routers sometimes hand out new addresses. Disconnect on the phone and connect with the new address, or use the Tailscale address, which doesn't change.
+- **Port 8787 is busy:** another program is using it. The Sync tab says so; close that program and restart Abundance.
+
+## Good to know
+
+- **Security:** on your home Wi-Fi, changes travel between phone and PC unencrypted; only someone with your pairing key can read or change your data through the app. On shared or public Wi-Fi, use Tailscale, which encrypts everything.
+- **Pages and mind maps:** these each sync as one unit. If you edit pages on both devices before they sync, the later save wins for the pages. Tasks and sections merge one by one.
+- **The browser version** (opened from a web address) can't sync. Use the Android app on the phone and the Windows app on the PC.

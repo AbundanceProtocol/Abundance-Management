@@ -18,10 +18,18 @@ The user installs each new APK over the old one, so it must update in place with
    `apksigner verify --print-certs <apk>` shows SHA-256 `d9f9396fcf44aeffe5311f4b05bbc51f2f3be78f18e9a793ec5b877c4a13728b`.
 4. Send it to the user as `AbundanceLocal-<version>.apk`.
 
+## Cutting a Windows release
+
+Same version as the APK. `npm run desktop:portable` → `release/AbundanceLocal-<version>-portable.exe`; send it under that name. The NSIS installer (`npm run desktop:win`) needs Wine to run on Linux, and Wine crashes in this container, so ship the portable build. Never change `appId`/`productName` in `electron-builder.yml`: the data folder `%APPDATA%\Abundance Local` comes from the product name.
+
+Before release, run the desktop app under `xvfb-run` (`ABUNDANCE_USER_DATA` and `ABUNDANCE_DOCUMENTS` redirect its data and backup folders for tests).
+
 ## Rules
 
 - Never change `appId` in `capacitor.config.json` or replace `android/app/debug.keystore`; either one stops updates from installing over the existing app.
 - IndexedDB schema changes: bump the version in `src/local/db.ts` and migrate additively in `upgrade(db, oldVersion)`. Never delete or clear stores.
 - Keep `version: 1` backup files importable (`backupImport` in `src/local/store.ts`); the automatic pre-update backups (`src/local/autoBackup.ts`) use that format.
+- Sync: every IndexedDB write must go through `write()` in `src/local/store.ts`, so it records an outbox entry. A write that skips it never reaches other devices. Changes that come from sync are applied with `applyRemote`, which records nothing. Record ids that both devices create on their own (the seeded sections) must be deterministic (`section-<role>`), or the user ends up with duplicates.
+- The hub (`hub/*.cjs`) and the client must agree on the change shape `{kind, id, at, deleted?, data?}`. Keep the hub's `exchange` and `replace` backward compatible, because the phone and the PC may be on different versions.
 - `npm run build` runs `tsc --noEmit`; keep it clean.
 - The share-sheet target is native: `ShareReceiverPlugin.java`, registered in `MainActivity.java`, plus the SEND intent filter in `AndroidManifest.xml`. It feeds `src/local/shareIntake.ts` → `/share` (`ShareLinkPage.tsx`), which saves into the section with `role: "links"`.

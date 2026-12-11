@@ -22,6 +22,8 @@ type CollapsedProps = {
   onExpand: () => void;
   menuId: string;
   onOpenSettings?: () => void;
+  /** Shown before the settings button (e.g. the sync indicator). */
+  extra?: React.ReactNode;
 };
 
 /** Slim top strip when the full app menu is hidden (narrow viewports). */
@@ -32,6 +34,7 @@ export function MobileAppMenuCollapsedBar({
   onExpand,
   menuId,
   onOpenSettings,
+  extra,
 }: CollapsedProps) {
   return (
     <div
@@ -73,6 +76,7 @@ export function MobileAppMenuCollapsedBar({
           flexShrink: 0,
         }}
       >
+        {extra}
         <button
           type="button"
           onClick={onOpenSettings}

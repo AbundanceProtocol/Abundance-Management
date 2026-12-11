@@ -3,7 +3,8 @@ import { DEFAULT_PAGES_ENVIRONMENT, type PagesEnvironment } from "@/lib/pagesTyp
 import { DEFAULT_MIND_MAPS_ENVIRONMENT, type MindMapsEnvironment } from "@/lib/mindMapTypes";
 import { normalizeUrlsFromDoc } from "@/lib/taskUrls";
 import { subtreeNodesPreorder } from "@/lib/duplicateTaskTree";
-import { getDB, notifyChange } from "./db";
+import type { IDBPTransaction } from "idb";
+import { emitLocalChange, getDB, notifyChange, type AbundanceDB, type KvRecord } from "./db";
 
 export type ReorderItem = {
   _id: string;
@@ -24,10 +25,48 @@ export type BackupPayload = {
 
 const PAGES_KEY = "pagesEnvironment";
 const MIND_MAPS_KEY = "mindMapsEnvironment";
+/** kv records that sync between devices. */
+export const SYNCED_KV_KEYS = [PAGES_KEY, MIND_MAPS_KEY];
 
-const now = () => new Date().toISOString();
+let lastStamp = 0;
+/** ISO time, strictly increasing within this session (sync orders changes by it). */
+const now = () => {
+  lastStamp = Math.max(Date.now(), lastStamp + 1);
+  return new Date(lastStamp).toISOString();
+};
 const newId = () => crypto.randomUUID();
 const byOrder = <T extends { order: number }>(a: T, b: T) => (a.order ?? 0) - (b.order ?? 0);
+
+// ─── Sync outbox ──────────────────────────────────────────────────────────────
+// Every write goes through `write()`, which also records "<kind>:<id> changed at <time>" in the
+// sync store. sync.ts pushes those records' current state (or a deletion) to the hub.
+
+export type SyncKind = "sections" | "tasks" | "kv";
+type WriteTx = IDBPTransaction<AbundanceDB, ("sections" | "tasks" | "kv" | "sync")[], "readwrite">;
+type Touch = (kind: SyncKind, id: string) => void;
+
+export const outboxKey = (kind: SyncKind, id: string) => `out:${kind}:${id}`;
+
+async function write<T>(
+  stores: ("sections" | "tasks" | "kv")[],
+  body: (tx: WriteTx, touch: Touch) => Promise<T>,
+  notify: string
+): Promise<T> {
+  const db = await getDB();
+  const tx = db.transaction([...stores, "sync"], "readwrite") as unknown as WriteTx;
+  const touched = new Set<string>();
+  const touch: Touch = (kind, id) => {
+    touched.add(outboxKey(kind, id));
+  };
+  const result = await body(tx, touch);
+  const at = now();
+  const sync = tx.objectStore("sync");
+  for (const key of touched) await sync.put({ key, at });
+  await tx.done;
+  notifyChange(notify);
+  if (touched.size > 0) emitLocalChange();
+  return result;
+}
 
 function mapSection(s: Section): Section {
   return {
@@ -46,28 +85,37 @@ function mapTask(t: TaskItem & { url?: string }): TaskItem {
 }
 
 export async function getSections(): Promise<Section[]> {
-  const db = await getDB();
   // Check-and-seed in one readwrite transaction: IndexedDB serialises these, so concurrent
-  // first-load requests can't each seed the defaults.
-  const tx = db.transaction("sections", "readwrite");
-  const sections = await tx.store.getAll();
-  const base = { collapsed: false, isSequential: false, topLevelSort: "manual", groupByCategory: false } as const;
-  const added: Section[] =
-    sections.length > 0
-      ? []
-      : ([
-          { ...base, _id: newId(), title: "Product Launch", type: "project", order: 0 },
-          { ...base, _id: newId(), title: "Recurring", type: "recurring", order: 1 },
-          { ...base, _id: newId(), title: "To Do List", type: "todo", order: 2 },
-        ] as Section[]);
-  const all = [...sections, ...added];
-  if (!all.some((s) => s.role === "links")) {
-    // Existing installs and older backups get the Links section on first load.
-    const order = all.reduce((max, s) => Math.max(max, s.order ?? 0), -1) + 1;
-    added.push({ ...base, _id: newId(), title: "Links", type: "todo", order, groupByCategory: true, role: "links" });
-  }
-  await Promise.all([...added.map((s) => tx.store.put(s)), tx.done]);
-  return [...sections, ...added].map(mapSection).sort(byOrder);
+  // first-load requests can't each seed the defaults. Seeded sections use fixed ids, so two
+  // devices that both seed end up with the same sections after syncing, not duplicates.
+  return write(
+    ["sections"],
+    async (tx, touch) => {
+      const store = tx.objectStore("sections");
+      const sections = (await store.getAll()) as Section[];
+      const base = { collapsed: false, isSequential: false, topLevelSort: "manual", groupByCategory: false } as const;
+      const added: Section[] =
+        sections.length > 0
+          ? []
+          : ([
+              { ...base, _id: "section-project", title: "Product Launch", type: "project", order: 0 },
+              { ...base, _id: "section-recurring", title: "Recurring", type: "recurring", order: 1 },
+              { ...base, _id: "section-todo", title: "To Do List", type: "todo", order: 2 },
+            ] as Section[]);
+      const all = [...sections, ...added];
+      if (!all.some((s) => s.role === "links")) {
+        // Existing installs and older backups get the Links section on first load.
+        const order = all.reduce((max, s) => Math.max(max, s.order ?? 0), -1) + 1;
+        added.push({ ...base, _id: "section-links", title: "Links", type: "todo", order, groupByCategory: true, role: "links" });
+      }
+      for (const s of added) {
+        await store.put(s);
+        touch("sections", s._id);
+      }
+      return [...sections, ...added].map(mapSection).sort(byOrder);
+    },
+    "sections"
+  );
 }
 
 export type SharedLink = { url: string; title: string; category: string; comment: string };
@@ -87,49 +135,62 @@ export async function saveSharedLink(link: SharedLink): Promise<TaskItem> {
   if (!links) throw new Error("Links section missing");
   const url = link.url.trim();
   const title = link.title.trim() || url;
-  const db = await getDB();
-  const tx = db.transaction("tasks", "readwrite");
-  const siblings = (await tx.store.index("sectionId").getAll(links._id)).filter((t) => t.parentId === null);
-  for (const t of siblings) await tx.store.put({ ...t, order: (t.order ?? 0) + 1 });
-  const stamp = now();
-  const doc: TaskItem = {
-    _id: newId(),
-    sectionId: links._id,
-    parentId: null,
-    title,
-    completed: false,
-    depth: 0,
-    order: 0,
-    priority: "medium",
-    timeEstimate: null,
-    timeUnit: "days",
-    notes: link.comment.trim(),
-    urls: url ? [url] : [],
-    startDate: null,
-    dueDate: null,
-    dueTime: null,
-    isCriticalPath: false,
-    isSequential: false,
-    collapsed: false,
-    hideSubtasksOnMainBoard: false,
-    tags: [],
-    category: link.category.trim(),
-    createdAt: stamp,
-    updatedAt: stamp,
-  };
-  await tx.store.put(doc);
-  await tx.done;
-  notifyChange("tasks");
-  return doc;
+  return write(
+    ["tasks"],
+    async (tx, touch) => {
+      const store = tx.objectStore("tasks");
+      const siblings = ((await store.index("sectionId").getAll(links._id)) as TaskItem[]).filter((t) => t.parentId === null);
+      for (const t of siblings) {
+        await store.put({ ...t, order: (t.order ?? 0) + 1 });
+        touch("tasks", t._id);
+      }
+      const stamp = now();
+      const doc: TaskItem = {
+        _id: newId(),
+        sectionId: links._id,
+        parentId: null,
+        title,
+        completed: false,
+        depth: 0,
+        order: 0,
+        priority: "medium",
+        timeEstimate: null,
+        timeUnit: "days",
+        notes: link.comment.trim(),
+        urls: url ? [url] : [],
+        startDate: null,
+        dueDate: null,
+        dueTime: null,
+        isCriticalPath: false,
+        isSequential: false,
+        collapsed: false,
+        hideSubtasksOnMainBoard: false,
+        tags: [],
+        category: link.category.trim(),
+        createdAt: stamp,
+        updatedAt: stamp,
+      };
+      await store.put(doc);
+      touch("tasks", doc._id);
+      return doc;
+    },
+    "tasks"
+  );
 }
 
 export async function updateSection(id: string, patch: Partial<Section>): Promise<void> {
-  const db = await getDB();
-  const tx = db.transaction("sections", "readwrite");
-  const existing = await tx.store.get(id);
-  if (existing) await tx.store.put({ ...existing, ...patch, _id: id });
-  await tx.done;
-  notifyChange("sections");
+  await write(
+    ["sections"],
+    async (tx, touch) => {
+      const store = tx.objectStore("sections");
+      const existing = (await store.get(id)) as Section | undefined;
+      if (existing) {
+        await store.put({ ...existing, ...patch, _id: id });
+        touch("sections", id);
+      }
+    },
+    "sections"
+  );
 }
 
 export async function getTasks(sectionId?: string | null): Promise<TaskItem[]> {
@@ -141,115 +202,139 @@ export async function getTasks(sectionId?: string | null): Promise<TaskItem[]> {
 }
 
 export async function createTask(task: NewTask): Promise<TaskItem> {
-  const db = await getDB();
-  const stamp = now();
-  const doc = { ...task, _id: newId(), createdAt: stamp, updatedAt: stamp } as TaskItem;
-  await db.put("tasks", doc);
-  notifyChange("tasks");
-  return doc;
+  return write(
+    ["tasks"],
+    async (tx, touch) => {
+      const stamp = now();
+      const doc = { ...task, _id: newId(), createdAt: stamp, updatedAt: stamp } as TaskItem;
+      await tx.objectStore("tasks").put(doc);
+      touch("tasks", doc._id);
+      return doc;
+    },
+    "tasks"
+  );
 }
 
 export async function updateTask(id: string, patch: Partial<TaskItem>): Promise<void> {
-  const db = await getDB();
-  const tx = db.transaction("tasks", "readwrite");
-  const existing = await tx.store.get(id);
-  if (existing) {
-    const next = { ...existing, ...patch, _id: id, updatedAt: now() };
-    if (Object.prototype.hasOwnProperty.call(patch, "urls")) delete next.url;
-    await tx.store.put(next);
-  }
-  await tx.done;
-  notifyChange("tasks");
+  await write(
+    ["tasks"],
+    async (tx, touch) => {
+      const store = tx.objectStore("tasks");
+      const existing = (await store.get(id)) as (TaskItem & { url?: string }) | undefined;
+      if (existing) {
+        const next = { ...existing, ...patch, _id: id, updatedAt: now() };
+        if (Object.prototype.hasOwnProperty.call(patch, "urls")) delete next.url;
+        await store.put(next);
+        touch("tasks", id);
+      }
+    },
+    "tasks"
+  );
 }
 
 /** Deletes the task and every descendant (the server versions only remove direct children). */
 export async function deleteTaskCascade(id: string): Promise<void> {
-  const db = await getDB();
-  const tx = db.transaction("tasks", "readwrite");
-  const parentIndex = tx.store.index("parentId");
-  const queue = [id];
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    const childKeys = await parentIndex.getAllKeys(current);
-    queue.push(...childKeys);
-    await tx.store.delete(current);
-  }
-  await tx.done;
-  notifyChange("tasks");
+  await write(
+    ["tasks"],
+    async (tx, touch) => {
+      const store = tx.objectStore("tasks");
+      const parentIndex = store.index("parentId");
+      const queue = [id];
+      while (queue.length > 0) {
+        const current = queue.shift()!;
+        const childKeys = (await parentIndex.getAllKeys(current)) as string[];
+        queue.push(...childKeys);
+        await store.delete(current);
+        touch("tasks", current);
+      }
+    },
+    "tasks"
+  );
 }
 
 export async function reorderTasks(items: ReorderItem[]): Promise<void> {
   if (items.length === 0) return;
-  const db = await getDB();
-  const tx = db.transaction("tasks", "readwrite");
-  const stamp = now();
-  for (const item of items) {
-    const existing = await tx.store.get(item._id);
-    if (!existing) continue;
-    await tx.store.put({
-      ...existing,
-      order: item.order,
-      parentId: item.parentId,
-      depth: item.depth,
-      sectionId: item.sectionId,
-      updatedAt: stamp,
-    });
-  }
-  await tx.done;
-  notifyChange("tasks");
+  await write(
+    ["tasks"],
+    async (tx, touch) => {
+      const store = tx.objectStore("tasks");
+      const stamp = now();
+      for (const item of items) {
+        const existing = (await store.get(item._id)) as TaskItem | undefined;
+        if (!existing) continue;
+        await store.put({
+          ...existing,
+          order: item.order,
+          parentId: item.parentId,
+          depth: item.depth,
+          sectionId: item.sectionId,
+          updatedAt: stamp,
+        });
+        touch("tasks", item._id);
+      }
+    },
+    "tasks"
+  );
 }
 
 export async function duplicateTaskSubtree(taskId: string): Promise<{ rootId: string; count: number }> {
-  const db = await getDB();
-  const tx = db.transaction("tasks", "readwrite");
-  const rootRaw = await tx.store.get(taskId);
-  if (!rootRaw) throw new Error("Task not found");
-  const root = mapTask(rootRaw);
-  const sectionTasks = (await tx.store.index("sectionId").getAll(root.sectionId)).map(mapTask);
-  const preorder = subtreeNodesPreorder(sectionTasks, root._id);
-  if (preorder.length === 0) throw new Error("Nothing to duplicate");
-  const stamp = now();
+  return write(
+    ["tasks"],
+    async (tx, touch) => {
+      const store = tx.objectStore("tasks");
+      const rootRaw = (await store.get(taskId)) as TaskItem | undefined;
+      if (!rootRaw) throw new Error("Task not found");
+      const root = mapTask(rootRaw);
+      const sectionTasks = ((await store.index("sectionId").getAll(root.sectionId)) as TaskItem[]).map(mapTask);
+      const preorder = subtreeNodesPreorder(sectionTasks, root._id);
+      if (preorder.length === 0) throw new Error("Nothing to duplicate");
+      const stamp = now();
 
-  for (const t of sectionTasks) {
-    if ((t.parentId ?? null) === (root.parentId ?? null) && t.order > root.order) {
-      const raw = await tx.store.get(t._id);
-      if (raw) await tx.store.put({ ...raw, order: raw.order + 1 });
-    }
-  }
+      for (const t of sectionTasks) {
+        if ((t.parentId ?? null) === (root.parentId ?? null) && t.order > root.order) {
+          const raw = (await store.get(t._id)) as TaskItem | undefined;
+          if (raw) {
+            await store.put({ ...raw, order: raw.order + 1 });
+            touch("tasks", t._id);
+          }
+        }
+      }
 
-  const idMap = new Map<string, string>();
-  for (const t of preorder) {
-    const id = newId();
-    idMap.set(t._id, id);
-    const isRoot = t._id === root._id;
-    let parentId: string | null;
-    if (isRoot) parentId = root.parentId;
-    else {
-      const p = idMap.get(t.parentId!);
-      if (!p) throw new Error("Invalid subtree parent chain");
-      parentId = p;
-    }
-    const baseTitle = (t.title ?? "").trim() || "Untitled";
-    const { createdAt: _ca, updatedAt: _ua, ...rest } = t;
-    await tx.store.put({
-      ...rest,
-      _id: id,
-      parentId,
-      order: isRoot ? root.order + 1 : t.order,
-      title: isRoot ? `${baseTitle} (copy)` : (t.title ?? ""),
-      notes: t.notes ?? "",
-      recurringNotesPageId: null,
-      recurringCompletionUntilIso: null,
-      urls: [...(t.urls ?? [])],
-      tags: [...(t.tags ?? [])],
-      completionHistory: [...(t.completionHistory ?? [])],
-      createdAt: stamp,
-      updatedAt: stamp,
-    } as TaskItem);
-  }
-  await tx.done;
-  notifyChange("tasks");
-  return { rootId: idMap.get(root._id)!, count: preorder.length };
+      const idMap = new Map<string, string>();
+      for (const t of preorder) {
+        const id = newId();
+        idMap.set(t._id, id);
+        const isRoot = t._id === root._id;
+        let parentId: string | null;
+        if (isRoot) parentId = root.parentId;
+        else {
+          const p = idMap.get(t.parentId!);
+          if (!p) throw new Error("Invalid subtree parent chain");
+          parentId = p;
+        }
+        const baseTitle = (t.title ?? "").trim() || "Untitled";
+        const { createdAt: _ca, updatedAt: _ua, ...rest } = t;
+        await store.put({
+          ...rest,
+          _id: id,
+          parentId,
+          order: isRoot ? root.order + 1 : t.order,
+          title: isRoot ? `${baseTitle} (copy)` : (t.title ?? ""),
+          notes: t.notes ?? "",
+          recurringNotesPageId: null,
+          recurringCompletionUntilIso: null,
+          urls: [...(t.urls ?? [])],
+          tags: [...(t.tags ?? [])],
+          completionHistory: [...(t.completionHistory ?? [])],
+          createdAt: stamp,
+          updatedAt: stamp,
+        } as TaskItem);
+        touch("tasks", id);
+      }
+      return { rootId: idMap.get(root._id)!, count: preorder.length };
+    },
+    "tasks"
+  );
 }
 
 async function getKv<T>(key: string, fallback: T): Promise<T> {
@@ -259,9 +344,14 @@ async function getKv<T>(key: string, fallback: T): Promise<T> {
 }
 
 async function setKv(key: string, value: unknown): Promise<void> {
-  const db = await getDB();
-  await db.put("kv", { key, value, updatedAt: now() });
-  notifyChange(key);
+  await write(
+    ["kv"],
+    async (tx, touch) => {
+      await tx.objectStore("kv").put({ key, value, updatedAt: now() });
+      touch("kv", key);
+    },
+    key
+  );
 }
 
 export const getPagesEnvironment = () => getKv<PagesEnvironment>(PAGES_KEY, DEFAULT_PAGES_ENVIRONMENT);
@@ -287,35 +377,200 @@ export async function backupExport(): Promise<BackupPayload> {
   };
 }
 
+/** Clears sections and tasks, recording every removed id as a deletion for sync. */
+async function clearAll(tx: WriteTx, touch: Touch): Promise<void> {
+  for (const kind of ["sections", "tasks"] as const) {
+    const store = tx.objectStore(kind);
+    for (const id of (await store.getAllKeys()) as string[]) touch(kind, id);
+    await store.clear();
+  }
+}
+
 export async function backupImport(body: {
   sections: Record<string, unknown>[];
   tasks: Record<string, unknown>[];
   pagesEnvironment?: unknown | null;
   mindMapsEnvironment?: unknown | null;
 }): Promise<void> {
-  const db = await getDB();
-  const tx = db.transaction(["sections", "tasks", "kv"], "readwrite");
-  const sections = tx.objectStore("sections");
-  const tasks = tx.objectStore("tasks");
-  const kv = tx.objectStore("kv");
-  await sections.clear();
-  await tasks.clear();
-  const withId = (d: Record<string, unknown>) => ({ ...d, _id: d._id ? String(d._id) : newId() });
-  for (const s of body.sections) await sections.put(withId(s) as unknown as Section);
-  for (const t of body.tasks) await tasks.put(withId(t) as unknown as TaskItem);
-  if (body.pagesEnvironment != null) await kv.put({ key: PAGES_KEY, value: body.pagesEnvironment, updatedAt: now() });
-  if (body.mindMapsEnvironment != null) await kv.put({ key: MIND_MAPS_KEY, value: body.mindMapsEnvironment, updatedAt: now() });
-  await tx.done;
-  notifyChange("all");
+  await write(
+    ["sections", "tasks", "kv"],
+    async (tx, touch) => {
+      await clearAll(tx, touch);
+      const sections = tx.objectStore("sections");
+      const tasks = tx.objectStore("tasks");
+      const kv = tx.objectStore("kv");
+      const withId = (d: Record<string, unknown>) => ({ ...d, _id: d._id ? String(d._id) : newId() });
+      for (const s of body.sections) {
+        const doc = withId(s) as unknown as Section;
+        await sections.put(doc);
+        touch("sections", doc._id);
+      }
+      for (const t of body.tasks) {
+        const doc = withId(t) as unknown as TaskItem;
+        await tasks.put(doc);
+        touch("tasks", doc._id);
+      }
+      if (body.pagesEnvironment != null) {
+        await kv.put({ key: PAGES_KEY, value: body.pagesEnvironment, updatedAt: now() });
+        touch("kv", PAGES_KEY);
+      }
+      if (body.mindMapsEnvironment != null) {
+        await kv.put({ key: MIND_MAPS_KEY, value: body.mindMapsEnvironment, updatedAt: now() });
+        touch("kv", MIND_MAPS_KEY);
+      }
+    },
+    "all"
+  );
 }
 
 export async function resetApplicationData(): Promise<void> {
+  await write(
+    ["sections", "tasks", "kv"],
+    async (tx, touch) => {
+      await clearAll(tx, touch);
+      const kv = tx.objectStore("kv");
+      await kv.put({ key: PAGES_KEY, value: DEFAULT_PAGES_ENVIRONMENT, updatedAt: now() });
+      await kv.put({ key: MIND_MAPS_KEY, value: DEFAULT_MIND_MAPS_ENVIRONMENT, updatedAt: now() });
+      touch("kv", PAGES_KEY);
+      touch("kv", MIND_MAPS_KEY);
+    },
+    "all"
+  );
+}
+
+// ─── Used by sync.ts ──────────────────────────────────────────────────────────
+
+export type SyncChange = { kind: SyncKind; id: string; doc: unknown; at: string };
+
+const KV_SYNCED = new Set(SYNCED_KV_KEYS);
+
+/** Pending local changes, with each record's current state (doc null = deleted). */
+export async function readOutbox(): Promise<SyncChange[]> {
   const db = await getDB();
-  const tx = db.transaction(["sections", "tasks", "kv"], "readwrite");
-  await tx.objectStore("sections").clear();
-  await tx.objectStore("tasks").clear();
-  await tx.objectStore("kv").put({ key: PAGES_KEY, value: DEFAULT_PAGES_ENVIRONMENT, updatedAt: now() });
-  await tx.objectStore("kv").put({ key: MIND_MAPS_KEY, value: DEFAULT_MIND_MAPS_ENVIRONMENT, updatedAt: now() });
+  const tx = db.transaction(["sync", "sections", "tasks", "kv"], "readonly");
+  const entries = await tx.objectStore("sync").getAll(IDBKeyRange.bound("out:", "out:￿"));
+  const out: SyncChange[] = [];
+  for (const e of entries) {
+    const [, kind, ...rest] = e.key.split(":");
+    const id = rest.join(":");
+    if (kind === "kv" && !KV_SYNCED.has(id)) continue;
+    if (kind !== "sections" && kind !== "tasks" && kind !== "kv") continue;
+    const rec = await tx.objectStore(kind).get(id);
+    const doc = kind === "kv" ? ((rec as KvRecord | undefined)?.value ?? null) : (rec ?? null);
+    out.push({ kind, id, doc, at: e.at ?? now() });
+  }
   await tx.done;
-  notifyChange("all");
+  return out;
+}
+
+/** Drop outbox entries the hub has taken (only if not changed again since). */
+export async function clearOutbox(sent: SyncChange[]): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction("sync", "readwrite");
+  for (const c of sent) {
+    const key = outboxKey(c.kind, c.id);
+    const cur = await tx.store.get(key);
+    if (cur && cur.at === c.at) await tx.store.delete(key);
+  }
+  await tx.done;
+}
+
+/** Queue every record (first upload to an empty hub). */
+export async function queueEverything(): Promise<void> {
+  await write(
+    ["sections", "tasks", "kv"],
+    async (tx, touch) => {
+      for (const id of (await tx.objectStore("sections").getAllKeys()) as string[]) touch("sections", id);
+      for (const id of (await tx.objectStore("tasks").getAllKeys()) as string[]) touch("tasks", id);
+      for (const key of SYNCED_KV_KEYS) if (await tx.objectStore("kv").get(key)) touch("kv", key);
+    },
+    "sync"
+  );
+}
+
+/** Every record as sync changes (for "keep this device's data"). */
+export async function readEverything(): Promise<SyncChange[]> {
+  const db = await getDB();
+  const at = now();
+  const [sections, tasks] = await Promise.all([db.getAll("sections"), db.getAll("tasks")]);
+  const out: SyncChange[] = [
+    ...sections.map((d) => ({ kind: "sections" as const, id: d._id, doc: d, at })),
+    ...tasks.map((d) => ({ kind: "tasks" as const, id: d._id, doc: d, at })),
+  ];
+  for (const key of SYNCED_KV_KEYS) {
+    const rec = await db.get("kv", key);
+    if (rec) out.push({ kind: "kv", id: key, doc: rec.value, at });
+  }
+  return out;
+}
+
+/**
+ * Apply changes from the hub in one transaction (so the board never sees a half-applied state).
+ * A change is skipped when this device has a newer pending edit of the same record.
+ * With `replace`, this device's data is cleared first (used for "keep the PC's data").
+ * Returns how many records changed.
+ */
+export async function applyRemote(changes: SyncChange[], opts: { replace?: boolean } = {}): Promise<number> {
+  if (changes.length === 0 && !opts.replace) return 0;
+  const db = await getDB();
+  const tx = db.transaction(["sections", "tasks", "kv", "sync"], "readwrite");
+  const sync = tx.objectStore("sync");
+  if (opts.replace) {
+    await tx.objectStore("sections").clear();
+    await tx.objectStore("tasks").clear();
+    for (const key of SYNCED_KV_KEYS) await tx.objectStore("kv").delete(key);
+    for (const key of await sync.getAllKeys(IDBKeyRange.bound("out:", "out:￿"))) await sync.delete(key);
+  }
+  let applied = 0;
+  for (const c of changes) {
+    if (c.kind === "kv" && !KV_SYNCED.has(c.id)) continue;
+    const key = outboxKey(c.kind, c.id);
+    const pending = await sync.get(key);
+    if (pending?.at && pending.at > c.at) continue; // our newer edit will be pushed
+    if (pending) await sync.delete(key);
+    if (c.kind === "kv") {
+      if (c.doc === null) await tx.objectStore("kv").delete(c.id);
+      else await tx.objectStore("kv").put({ key: c.id, value: c.doc, updatedAt: c.at });
+    } else if (c.kind === "sections") {
+      if (c.doc === null) await tx.objectStore("sections").delete(c.id);
+      else await tx.objectStore("sections").put({ ...(c.doc as Section), _id: c.id });
+    } else {
+      if (c.doc === null) await tx.objectStore("tasks").delete(c.id);
+      else await tx.objectStore("tasks").put({ ...(c.doc as TaskItem), _id: c.id });
+    }
+    applied++;
+  }
+  await tx.done;
+  if (applied > 0 || opts.replace) notifyChange("all");
+  return applied;
+}
+
+const OUTBOX_RANGE = () => IDBKeyRange.bound("out:", "out:￿");
+
+export async function countOutbox(): Promise<number> {
+  const db = await getDB();
+  return db.count("sync", OUTBOX_RANGE());
+}
+
+export async function clearAllOutbox(): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction("sync", "readwrite");
+  for (const key of await tx.store.getAllKeys(OUTBOX_RANGE())) await tx.store.delete(key);
+  await tx.done;
+}
+
+export async function getSyncValue<T>(key: string): Promise<T | undefined> {
+  const db = await getDB();
+  return (await db.get("sync", key))?.value as T | undefined;
+}
+
+export async function setSyncValue(key: string, value: unknown): Promise<void> {
+  const db = await getDB();
+  if (value === undefined) await db.delete("sync", key);
+  else await db.put("sync", { key, value });
+}
+
+export async function countLocalTasks(): Promise<number> {
+  const db = await getDB();
+  return db.count("tasks");
 }

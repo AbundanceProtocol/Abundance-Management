@@ -5,6 +5,8 @@ import { isNativeApp, saveTextFile } from "@/local/saveFile";
 import { readLastAutoBackup, type AutoBackupRecord } from "@/local/autoBackup";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Upload } from "./Icons";
+import SyncSettings from "./SyncSettings";
+import { isDesktopApp } from "@/local/desktopBridge";
 
 const bookmarkletHref = () =>
   `javascript:(()=>{window.open(${JSON.stringify(window.location.origin + "/share?url=")}+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title),'_blank')})()`;
@@ -12,7 +14,7 @@ const bookmarkletHref = () =>
 const formatWhen =(iso: string) =>
   new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-type SettingsTab = "backup" | "calendar" | "account" | "sharing" | "danger";
+export type SettingsTab = "backup" | "sync" | "calendar" | "account" | "sharing" | "danger";
 
 interface Props {
   open: boolean;
@@ -42,7 +44,7 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
 
   useEffect(() => {
     if (!open) return;
-    setActiveTab(initialTab === "danger" ? "danger" : "backup");
+    setActiveTab(initialTab === "danger" || initialTab === "sync" ? initialTab : "backup");
     setError(null);
     setLastAutoBackup(readLastAutoBackup());
     navigator.storage
@@ -155,6 +157,7 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
 
   const navItems: { key: SettingsTab; label: string }[] = [
     { key: "backup", label: "Backup" },
+    { key: "sync", label: "Sync" },
     { key: "danger", label: "Danger zone" },
   ];
 
@@ -274,6 +277,8 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
               gap: 16,
             }}
           >
+            {activeTab === "sync" && <SyncSettings />}
+
             {activeTab === "backup" && (
               <>
                 <SectionHeading>Data backup</SectionHeading>
@@ -322,7 +327,7 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
                       : `Last automatic backup: ${lastAutoBackup.location}/${lastAutoBackup.file} (${formatWhen(lastAutoBackup.at)}).`}
                   </p>
                 ) : null}
-                {!isNativeApp ? (
+                {!isNativeApp && !isDesktopApp ? (
                   <p style={{ margin: 0, fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.5 }}>
                     Save links from a desktop browser: drag{" "}
                     <a

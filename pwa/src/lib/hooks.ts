@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "@/local/apiFetch";
+import { DATA_CHANGED_EVENT } from "@/local/db";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Section, TaskItem, NewTask, TimeUnit, TaskPriority, SectionType } from "./types";
 import {
@@ -27,6 +28,10 @@ export function useSections() {
 
   useEffect(() => {
     fetchSections();
+    // Refresh when sync brings in changes from another device.
+    const onSynced = () => void fetchSections();
+    window.addEventListener(DATA_CHANGED_EVENT, onSynced);
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, onSynced);
   }, [fetchSections]);
 
   const updateSection = useCallback(async (section: Partial<Section> & { _id: string }) => {
@@ -61,6 +66,10 @@ export function useTasks() {
 
   useEffect(() => {
     fetchTasks();
+    // Refresh when sync brings in changes from another device.
+    const onSynced = () => void fetchTasks();
+    window.addEventListener(DATA_CHANGED_EVENT, onSynced);
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, onSynced);
   }, [fetchTasks]);
 
   const createTask = useCallback(

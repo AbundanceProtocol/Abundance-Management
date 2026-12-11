@@ -62,6 +62,7 @@ import {
   Settings as SettingsIcon,
 } from "./Icons";
 import SettingsModal from "./SettingsModal";
+import { SyncIndicator } from "./SyncSettings";
 import {
   filterSectionsByTasksView,
   parseTasksViewParam,
@@ -222,7 +223,11 @@ export default function GTDBoard({ scope }: { scope?: TasksViewFilter } = {}) {
   /** Mobile: board chrome starts collapsed to leave room for the task list. */
   const [mobileBoardMenuOpen, setMobileBoardMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<"calendar" | undefined>(undefined);
+  const openSyncSettings = useCallback(() => {
+    setSettingsInitialTab("sync");
+    setSettingsOpen(true);
+  }, []);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<"calendar" | "sync" | undefined>(undefined);
   const [gcalNotice, setGcalNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   const handleImportComplete = useCallback(() => {
@@ -659,6 +664,7 @@ export default function GTDBoard({ scope }: { scope?: TasksViewFilter } = {}) {
             menuId="board-full-menu"
             onExpand={() => setMobileBoardMenuOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
+            extra={<SyncIndicator onOpen={openSyncSettings} />}
             links={
               <>
                 <Link
@@ -991,6 +997,7 @@ export default function GTDBoard({ scope }: { scope?: TasksViewFilter } = {}) {
                 ))}
               </div>
             )}
+            <SyncIndicator onOpen={openSyncSettings} showLabel={!viewportNarrow} />
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}

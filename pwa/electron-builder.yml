@@ -1,0 +1,33 @@
+# Windows installer for Abundance Local (npm run desktop:win).
+# appId must never change: Windows keeps the app's data under it, and updates install over it.
+appId: org.abundanceprotocol.local
+productName: Abundance Local
+copyright: Abundance
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - desktop/**
+  - hub/**
+  - package.json
+  - "!**/node_modules/**"
+extraMetadata:
+  main: desktop/main.cjs
+win:
+  target: nsis
+  icon: public/icon-512.png
+  artifactName: AbundanceLocal-Setup-${version}.${ext}
+# Single-file .exe that runs without installing (npm run desktop:portable). Data still lives in
+# %APPDATA%\Abundance Local, so it is shared with the installed version.
+portable:
+  artifactName: AbundanceLocal-${version}-portable.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Abundance Local
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false

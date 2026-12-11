@@ -43,3 +43,4 @@ data/
 # offline PWA
 /pwa/node_modules
 /pwa/dist
+/pwa/release

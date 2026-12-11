@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sync talks to the Windows app over plain HTTP on the local network or Tailscale
+  (http://<pc-address>:8787), protected by the pairing key. The app makes no other network calls.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

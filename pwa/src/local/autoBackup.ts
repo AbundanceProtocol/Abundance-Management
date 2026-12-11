@@ -1,5 +1,6 @@
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
-import { isNativeApp } from "./saveFile";
+import { isNativeApp, saveTextFile } from "./saveFile";
+import { desktop } from "./desktopBridge";
 
 const DB_NAME = "abundance-local";
 const LAST_BUILD_KEY = "abundance-last-build";
@@ -173,14 +174,49 @@ function capacitorWriter(directory: Directory, location: string, before?: () => 
   };
 }
 
-/** Android app only: Documents/Abundance first (survives uninstall), app-private storage as a fallback. */
-export async function runNativePreUpdateBackup(): Promise<void> {
-  if (!isNativeApp) return;
+/**
+ * Where this platform keeps backup files, best first.
+ * Android: Documents/Abundance (survives uninstall), then app-private storage.
+ * Windows app: Documents\Abundance. Browser: none (it can only download).
+ */
+export function platformBackupWriters(): BackupWriter[] {
+  if (desktop) return [desktop.backups];
+  if (!isNativeApp) return [];
   const documents = capacitorWriter(Directory.Documents, `Documents/${FOLDER}`, async () => {
     // Needed on Android 8–10 only; newer versions report it as granted.
     const { publicStorage } = await Filesystem.requestPermissions();
     if (publicStorage !== "granted") throw new Error("storage permission not granted");
   });
   const appPrivate = capacitorWriter(Directory.Data, "app storage (removed if the app is uninstalled)");
-  await runPreUpdateBackup({ buildId: __BUILD_ID__, version: __APP_VERSION__, writers: [documents, appPrivate] });
+  return [documents, appPrivate];
+}
+
+/** Android and Windows apps: back up before a new version first runs. */
+export async function runPlatformPreUpdateBackup(): Promise<void> {
+  const writers = platformBackupWriters();
+  if (writers.length === 0) return;
+  await runPreUpdateBackup({ buildId: __BUILD_ID__, version: __APP_VERSION__, writers });
+}
+
+/**
+ * Saves this device's current data before sync replaces it. Returns where it went.
+ * Falls back to a download in the browser.
+ */
+export async function saveSafetyBackup(reason: string): Promise<string> {
+  const snap = await snapshotDatabase();
+  if (!snap) return "nothing to back up";
+  const text = toBackupJson(snap);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const d = new Date();
+  const filename = `backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${reason}.json`;
+  for (const w of platformBackupWriters()) {
+    try {
+      await w.write(filename, text);
+      return `${w.location}/${filename}`;
+    } catch {
+      /* try the next place */
+    }
+  }
+  await saveTextFile(filename, text);
+  return `downloaded ${filename}`;
 }

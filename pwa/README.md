@@ -82,9 +82,17 @@ An APK signed with any other key won't install over this one, so keep that keyst
 
 In the Android app, **Download backup** and mind-map **Export** open the Android share sheet, so you can save the file to Drive or Files, or send it somewhere. Data is stored inside the app and is removed if you uninstall it or use **Clear storage** in Android's app settings.
 
+## Windows app and syncing with the phone
+
+The Windows app (`AbundanceLocal-<version>-portable.exe`) is the same app as a desktop program. It also keeps the shared copy of your data: the Android app syncs with it over Wi-Fi, or from anywhere with Tailscale. There's no cloud service or account. See **[SYNC_SETUP.md](SYNC_SETUP.md)** for setup, Tailscale and troubleshooting.
+
+- Run it from source: `npm run desktop`.
+- Build the Windows app: `npm run desktop:portable` → `release/AbundanceLocal-<version>-portable.exe`. `npm run desktop:win` builds an NSIS installer instead, but it needs a working Wine when run on Linux.
+- Its data lives in `%APPDATA%\Abundance Local`. The IndexedDB copy is in the app's profile, and the hub copy is in `hub\hub.json` with daily copies. Backups go to `Documents\Abundance`. Replacing the `.exe` with a newer one keeps all of it.
+
 ## Your data
 
-- Data lives only in this browser on this device. Different browsers, devices or browser profiles each have their own separate data.
+- Without sync, data lives only on the device (and in the browser) where you entered it. Different browsers, devices or browser profiles each have their own separate data. The Windows and Android apps can share one database through sync (above).
 - **Settings → Backup** downloads everything as a JSON file and restores from one. Use it to move data between devices, or between this app and the server version: the backup format is the same.
 - Clearing site data for this address in your browser settings deletes your data. The app asks the browser for persistent storage so it isn't cleared automatically when space runs low.
 
@@ -98,6 +106,7 @@ Vite, React and TypeScript, with `vite-plugin-pwa` for the service worker and ma
 
 - `src/components` and `src/lib` are copies of the server app's `src/components` and browser-safe `src/lib` modules, changed only to remove the server-only features above.
 - `src/local/apiFetch.ts` answers the app's `/api/...` requests from IndexedDB with the same request and response shapes as the server's API routes, so the copied components work unchanged. The storage logic is in `src/local/store.ts`.
+- `src/local/sync.ts` syncs with the hub: it pushes the outbox that every write in `store.ts` records, then pulls newer changes. The newest edit wins for each section, task, pages set and mind-map set. The hub is `hub/` (plain Node: merge logic, JSON file store and HTTP server on port 8787). `desktop/` is the Electron shell that runs it and talks to the page over IPC (`src/local/desktopBridge.ts`).
 - `src/shims/` stands in for `next/navigation` and `next/link` using `react-router-dom`.
 - `npm run icons` regenerates the icons in `public/`.
 

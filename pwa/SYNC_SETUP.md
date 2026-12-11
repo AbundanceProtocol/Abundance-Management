@@ -6,7 +6,7 @@ Each device keeps a full copy, so both keep working when they can't reach each o
 
 ## 1. Set up the Windows app
 
-1. Download `AbundanceLocal-<version>-portable.exe` and put it somewhere permanent, for example `Documents` or `C:\Apps`. It runs without installing.
+1. Download `AbundanceLocal-<version>-windows.zip`, right-click it and choose **Extract All**. Move `AbundanceLocal-<version>-portable.exe` from the extracted folder somewhere permanent, for example `Documents` or `C:\Apps`. It runs without installing.
 2. Double-click it. Windows SmartScreen may say it "protected your PC", because the app isn't signed. Click **More info → Run anyway**. This happens once for each new version.
 3. Windows Firewall asks whether to allow **Abundance Local** on networks. Tick **Private networks** and click **Allow**. Without this, the phone can't reach the PC.
 4. Optional: right-click the app on the taskbar and pin it, or create a shortcut on the desktop.

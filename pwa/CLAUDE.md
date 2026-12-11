@@ -20,7 +20,7 @@ The user installs each new APK over the old one, so it must update in place with
 
 ## Cutting a Windows release
 
-Same version as the APK. `npm run desktop:portable` → `release/AbundanceLocal-<version>-portable.exe`; send it under that name. The NSIS installer (`npm run desktop:win`) needs Wine to run on Linux, and Wine crashes in this container, so ship the portable build. Never change `appId`/`productName` in `electron-builder.yml`: the data folder `%APPDATA%\Abundance Local` comes from the product name.
+Same version as the APK. `npm run desktop:portable` → `release/AbundanceLocal-<version>-portable.exe`. The Claude app refuses `.exe` downloads, so zip it with `SYNC_SETUP.md` as `AbundanceLocal-<version>-windows.zip` and send the zip. The NSIS installer (`npm run desktop:win`) needs Wine to run on Linux, and Wine crashes in this container, so ship the portable build. Never change `appId`/`productName` in `electron-builder.yml`: the data folder `%APPDATA%\Abundance Local` comes from the product name.
 
 Before release, run the desktop app under `xvfb-run` (`ABUNDANCE_USER_DATA` and `ABUNDANCE_DOCUMENTS` redirect its data and backup folders for tests).
 

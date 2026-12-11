@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { desktop, type DesktopBridge, type DesktopSettings, type FirewallStatus } from "@/local/desktopBridge";
+import { canOpenAppSettings, LOCAL_NETWORK_HELP, openAppSettings } from "@/local/localNetwork";
 import {
   connect,
   disconnect,
@@ -246,6 +247,18 @@ function DesktopHubSettings() {
 
 // ─── Phone (or browser): sync with the PC ────────────────────────────────────
 
+/** Shown when Android blocks the app from the local network ("Nearby devices" permission). */
+function AppSettingsButton({ message }: { message?: string | null }) {
+  if (message !== LOCAL_NETWORK_HELP || !canOpenAppSettings()) return null;
+  return (
+    <div>
+      <button type="button" style={primary} onClick={() => void openAppSettings()}>
+        Open app settings
+      </button>
+    </div>
+  );
+}
+
 function PhoneSyncSettings() {
   const status = useSyncStatus();
   const [address, setAddress] = useState("");
@@ -289,6 +302,7 @@ function PhoneSyncSettings() {
           <code style={{ color: "var(--text-primary)" }}>{status.address}</code>
         </p>
         <StatusBox status={status} />
+        <AppSettingsButton message={status.message} />
         {note ? <p style={small}>{note}</p> : null}
         <p style={small}>
           Changes sync about every 30 seconds while the app is open, and whenever you come back to it. Everything keeps
@@ -382,7 +396,8 @@ function PhoneSyncSettings() {
           />
         </label>
         {error ? <p style={{ ...text, color: "var(--accent-red)" }}>{error}</p> : null}
-        {error && testUrl ? (
+        <AppSettingsButton message={error} />
+        {error && testUrl && error !== LOCAL_NETWORK_HELP ? (
           <p style={small}>
             <a href={testUrl} target="_blank" rel="noreferrer" style={{ color: "var(--accent-blue)" }}>
               Test: open {testUrl} in the browser

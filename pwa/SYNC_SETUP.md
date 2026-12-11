@@ -19,7 +19,8 @@ The PC's data is stored in `%APPDATA%\Abundance Local`. Backups go to `Documents
 ## 2. Connect the phone
 
 1. In the Windows app, open **Settings → Sync**. It shows this PC's address (like `192.168.1.20:8787`, labelled Wi-Fi or Ethernet) and a **pairing key**.
-2. On the phone (Android app 0.5.0 or later; 0.5.1 gives clearer connection errors), open **Settings → Sync**. Enter the address and the pairing key, then tap **Connect**. The phone must be on the same Wi-Fi as the PC.
+2. On the phone (Android app 0.5.2 or later), open **Settings → Sync**. Enter the address and the pairing key, then tap **Connect**. The phone must be on the same Wi-Fi as the PC.
+   - On Android 17 and later, Android asks whether Abundance may find and connect to **nearby devices**. Tap **Allow**: without it, Android blocks the app from reaching the PC.
 3. If both devices already have tasks, the phone asks which data to keep:
    - **Keep this phone's data**: the PC's copy is replaced. Choose this the first time if your tasks are on the phone.
    - **Keep the PC's data**: the phone's copy is replaced.
@@ -48,7 +49,8 @@ That address works at home too, so you can always use it.
 - **First, the browser test:** on the phone, open the PC's address (for example `http://192.168.1.20:8787`) in Chrome.
   - If the page shows `"app":"Abundance Local","ok":true`, the network is fine; check the pairing key.
   - If it doesn't load, the problem is the network or the firewall. Work through the next points.
-- **"No answer from …":** almost always Windows Firewall. In the Windows app, open **Settings → Sync** and click **Allow phone sync through firewall**. If that button isn't there (older version), open PowerShell as administrator and run:
+- **The browser test works, but the app says "No answer" or asks for Nearby devices:** Android 17 blocks apps from the local network until you allow it. Tap **Open app settings** in the app (or go to Android Settings → Apps → Abundance Local → Permissions), set **Nearby devices** to **Allow**, then tap **Connect** again. Needs app 0.5.2 or later.
+- **"No answer from …" and the browser test doesn't load either:** almost always Windows Firewall. In the Windows app, open **Settings → Sync** and click **Allow phone sync through firewall**. If that button isn't there (older version), open PowerShell as administrator and run:
   ```
   New-NetFirewallRule -DisplayName "Abundance Local sync" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow -Profile Any -RemoteAddress LocalSubnet,100.64.0.0/10
   ```

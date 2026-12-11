@@ -11,6 +11,7 @@ import { DATA_CHANGED_EVENT, LOCAL_CHANGE_EVENT } from "./db";
 import { desktop, type HubExchangeResult, type HubInfo } from "./desktopBridge";
 import { isNativeApp } from "./saveFile";
 import { saveSafetyBackup } from "./autoBackup";
+import { ensureLocalNetwork, localNetworkGranted, LOCAL_NETWORK_HELP } from "./localNetwork";
 import * as store from "./store";
 
 export type SyncConfig = {
@@ -63,6 +64,7 @@ export function unreachableMessage(address: string, detail: string): string {
   const d = detail.toLowerCase();
   const test = ` To test, open ${address} in this phone's browser: it should say "Abundance Local … ok".`;
   if (d.includes("cleartext")) return `This app version can't use plain http:// addresses. Update the Android app.`;
+  if (d.includes("eperm") || d.includes("operation not permitted") || d.includes("permission")) return LOCAL_NETWORK_HELP;
   if (d.includes("refused")) {
     return `${address} refused the connection. The Windows app isn't running, or phone sync is turned off in its Settings → Sync.`;
   }
@@ -73,7 +75,8 @@ export function unreachableMessage(address: string, detail: string): string {
     return `No way to reach ${address} from this phone. Make sure the phone is on the same Wi-Fi as the PC (not mobile data or a guest network), or use the Tailscale address.${test}`;
   }
   if (d.includes("timeout") || d.includes("timed out") || d.includes("after ")) {
-    return `No answer from ${address}. Usually Windows Firewall is blocking it: in the Windows app, open Settings → Sync and click "Allow phone sync through firewall". Also check the phone is on the same Wi-Fi as the PC.${test}`;
+    const nearby = isNativeApp ? ` If that page loads but the app still gets no answer, allow "Nearby devices" for Abundance in Android's app settings.` : "";
+    return `No answer from ${address}. Usually Windows Firewall is blocking it: in the Windows app, open Settings → Sync and click "Allow phone sync through firewall". Also check the phone is on the same Wi-Fi as the PC.${test}${nearby}`;
   }
   return `Couldn't reach ${address}. Check the PC is on, the Windows app is open, Windows Firewall allows it (Settings → Sync on the PC), and both are on the same Wi-Fi (or Tailscale).${test}`;
 }
@@ -174,7 +177,10 @@ async function saveConfig(cfg: SyncConfig | undefined) {
   await store.setSyncValue(CONFIG_KEY, cfg);
 }
 
-function describe(e: unknown): Partial<SyncStatus> {
+async function describe(e: unknown): Promise<Partial<SyncStatus>> {
+  if (e instanceof HubUnreachable && !desktop && !(await localNetworkGranted())) {
+    return { state: "error", message: LOCAL_NETWORK_HELP };
+  }
   if (e instanceof HubUnreachable) {
     return {
       state: "offline",
@@ -187,6 +193,7 @@ function describe(e: unknown): Partial<SyncStatus> {
 // ─── Sync run ─────────────────────────────────────────────────────────────────
 
 let running: Promise<void> | null = null;
+let askedLocalNetwork = false;
 let again = false;
 
 /** Push pending changes and pull new ones. Safe to call any time; overlapping calls coalesce. */
@@ -214,6 +221,11 @@ async function runOnce(): Promise<void> {
   }
   setStatus({ state: "syncing", configured: true, address: cfg.address, message: undefined });
   try {
+    if (cfg.mode === "http" && !askedLocalNetwork) {
+      // Android 17+: ask for "Nearby devices" once per app session; describe() explains a refusal.
+      askedLocalNetwork = true;
+      await ensureLocalNetwork().catch(() => undefined);
+    }
     const t = transportFor(cfg);
     const base = { clientId: cfg.clientId, clientName: clientName() };
 
@@ -266,7 +278,7 @@ async function runOnce(): Promise<void> {
         message: "The PC's sync data was reset or replaced. Disconnect and connect again (Settings → Sync).",
       });
     } else {
-      setStatus(describe(e));
+      setStatus(await describe(e));
     }
   } finally {
     await refreshPending();
@@ -282,6 +294,7 @@ export async function probe(addressRaw: string, key: string): Promise<ConnectPro
   const address = normalizeAddress(addressRaw);
   if (!address) throw new Error("Enter the PC's address.");
   if (!key.trim()) throw new Error("Enter the pairing key.");
+  await ensureLocalNetwork();
   let info: HubInfo;
   try {
     info = await httpTransport(address, key.trim()).info();
@@ -358,7 +371,7 @@ async function autoConnectDesktop(): Promise<void> {
   try {
     await connect({ mode: "desktop", choice: "keep-hub" });
   } catch (e) {
-    setStatus(describe(e));
+    setStatus(await describe(e));
   }
 }
 

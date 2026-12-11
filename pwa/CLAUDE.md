@@ -22,6 +22,8 @@ The user installs each new APK over the old one, so it must update in place with
 
 Same version as the APK. `npm run desktop:portable` → `release/AbundanceLocal-<version>-portable.exe`. The Claude app refuses `.exe` downloads, so zip it with `SYNC_SETUP.md` as `AbundanceLocal-<version>-windows.zip` and send the zip. The NSIS installer (`npm run desktop:win`) needs Wine to run on Linux, and Wine crashes in this container, so ship the portable build. Never change `appId`/`productName` in `electron-builder.yml`: the data folder `%APPDATA%\Abundance Local` comes from the product name.
 
+The phone reaches the hub through Windows Firewall only via the port rule "Abundance Local sync" (TCP 8787, local subnet and Tailscale, any profile), which the Sync tab adds through `desktop/network.cjs` with a UAC prompt. Don't rely on the per-program firewall prompt: it is tied to the exe path. `portable.unpackDirName` keeps that path stable. `GET /` on the hub is an open reachability check, so keep it free of data.
+
 Before release, run the desktop app under `xvfb-run` (`ABUNDANCE_USER_DATA` and `ABUNDANCE_DOCUMENTS` redirect its data and backup folders for tests).
 
 ## Rules

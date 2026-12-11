@@ -55,6 +55,29 @@ class SyncHttpError extends Error {
 }
 class HubUnreachable extends Error {}
 
+/**
+ * Turn the network error from a failed connect into advice. Android's error text names the cause
+ * (timeout, refused, no route); a browser's fetch only says "Failed to fetch".
+ */
+export function unreachableMessage(address: string, detail: string): string {
+  const d = detail.toLowerCase();
+  const test = ` To test, open ${address} in this phone's browser: it should say "Abundance Local … ok".`;
+  if (d.includes("cleartext")) return `This app version can't use plain http:// addresses. Update the Android app.`;
+  if (d.includes("refused")) {
+    return `${address} refused the connection. The Windows app isn't running, or phone sync is turned off in its Settings → Sync.`;
+  }
+  if (d.includes("unable to resolve") || d.includes("unknownhost") || d.includes("enotfound")) {
+    return `Couldn't find ${address}. Check the address: copy it from the Windows app's Settings → Sync.`;
+  }
+  if (d.includes("unreach") || d.includes("no route")) {
+    return `No way to reach ${address} from this phone. Make sure the phone is on the same Wi-Fi as the PC (not mobile data or a guest network), or use the Tailscale address.${test}`;
+  }
+  if (d.includes("timeout") || d.includes("timed out") || d.includes("after ")) {
+    return `No answer from ${address}. Usually Windows Firewall is blocking it: in the Windows app, open Settings → Sync and click "Allow phone sync through firewall". Also check the phone is on the same Wi-Fi as the PC.${test}`;
+  }
+  return `Couldn't reach ${address}. Check the PC is on, the Windows app is open, Windows Firewall allows it (Settings → Sync on the PC), and both are on the same Wi-Fi (or Tailscale).${test}`;
+}
+
 const clientName = () => (desktop ? "This PC" : isNativeApp ? "Android phone" : "Browser");
 
 export function normalizeAddress(raw: string): string {
@@ -264,9 +287,7 @@ export async function probe(addressRaw: string, key: string): Promise<ConnectPro
     info = await httpTransport(address, key.trim()).info();
   } catch (e) {
     if (e instanceof HubUnreachable) {
-      throw new Error(
-        `Couldn't reach ${address}. Check the PC is on, the Windows app is open, and both are on the same Wi-Fi (or Tailscale).`
-      );
+      throw new Error(unreachableMessage(address, e.message));
     }
     throw e;
   }

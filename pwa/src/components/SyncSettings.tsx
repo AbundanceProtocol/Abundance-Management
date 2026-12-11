@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { desktop, type DesktopBridge, type DesktopSettings } from "@/local/desktopBridge";
+import { desktop, type DesktopBridge, type DesktopSettings, type FirewallStatus } from "@/local/desktopBridge";
 import {
   connect,
   disconnect,
+  normalizeAddress,
   probe,
   subscribeSync,
   syncNow,
@@ -107,6 +108,53 @@ function StatusBox({ status }: { status: SyncStatus }) {
 
 // ─── Windows app: this PC is the hub ─────────────────────────────────────────
 
+function FirewallRow() {
+  const fw = desktop?.firewall;
+  const [status, setStatus] = useState<FirewallStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (fw) void fw.status().then(setStatus).catch(() => setStatus("missing"));
+  }, [fw]);
+  if (!fw || !status || status === "not-windows") return null;
+  if (status === "allowed") {
+    return (
+      <p style={{ ...small, color: "var(--accent-green)" }} data-testid="firewall-status">
+        Windows Firewall: phone sync allowed ✓
+      </p>
+    );
+  }
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }} data-testid="firewall-status">
+      <p style={{ ...text, color: "var(--accent-amber)" }}>
+        Windows Firewall may be blocking your phone. Allow it once; Windows will ask for permission.
+      </p>
+      <div>
+        <button
+          type="button"
+          style={primary}
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            setMessage(null);
+            void fw
+              .allow()
+              .then((r) => {
+                setStatus(r.status);
+                setMessage(r.message ?? null);
+              })
+              .catch((e: unknown) => setMessage(e instanceof Error ? e.message : String(e)))
+              .finally(() => setBusy(false));
+          }}
+        >
+          {busy ? "Waiting for Windows…" : "Allow phone sync through firewall"}
+        </button>
+      </div>
+      {message ? <p style={{ ...small, color: "var(--accent-red)" }}>{message}</p> : null}
+    </div>
+  );
+}
+
 function DesktopHubSettings() {
   const status = useSyncStatus();
   const [s, setS] = useState<DesktopSettings | null>(null);
@@ -152,6 +200,7 @@ function DesktopHubSettings() {
               </div>
             ))
           )}
+          <FirewallRow />
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span style={small}>Pairing key</span>
             <code style={{ fontSize: 15, letterSpacing: 1, color: "var(--text-primary)" }} data-testid="hub-key">
@@ -173,6 +222,11 @@ function DesktopHubSettings() {
             {phones.length === 0
               ? "No phone has synced yet."
               : phones.map((p) => `${p.name}: last synced ${ago(p.lastSeen)}`).join(" · ")}
+          </p>
+          <p style={small}>
+            Phone can't connect? Open the address above in the phone's browser. If the page says "Abundance Local … ok",
+            the network is fine and you only need the right key. If it doesn't load, the phone is on a different Wi-Fi
+            (or mobile data), or Windows Firewall is blocking it.
           </p>
         </>
       ) : null}
@@ -200,6 +254,14 @@ function PhoneSyncSettings() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [choice, setChoice] = useState<(ConnectProbe & { address: string }) | null>(null);
+
+  const testUrl = (() => {
+    try {
+      return normalizeAddress(address) || null;
+    } catch {
+      return null;
+    }
+  })();
 
   const finish = async (addr: string, pick?: ConnectChoice) => {
     const msg = await connect({ mode: "http", address: addr, key, choice: pick });
@@ -320,6 +382,13 @@ function PhoneSyncSettings() {
           />
         </label>
         {error ? <p style={{ ...text, color: "var(--accent-red)" }}>{error}</p> : null}
+        {error && testUrl ? (
+          <p style={small}>
+            <a href={testUrl} target="_blank" rel="noreferrer" style={{ color: "var(--accent-blue)" }}>
+              Test: open {testUrl} in the browser
+            </a>
+          </p>
+        ) : null}
         <div>
           <button type="submit" style={primary} disabled={busy}>
             {busy ? "Connecting…" : "Connect"}

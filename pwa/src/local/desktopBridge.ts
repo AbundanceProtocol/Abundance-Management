@@ -30,6 +30,8 @@ export type DesktopSettings = {
   clients: Record<string, { name: string; lastSeen: string }>;
 };
 
+export type FirewallStatus = "allowed" | "missing" | "not-windows";
+
 export type DesktopBridge = {
   hub: {
     info(): Promise<HubInfo>;
@@ -40,6 +42,11 @@ export type DesktopBridge = {
     get(): Promise<DesktopSettings>;
     set(patch: Partial<Pick<DesktopSettings, "phoneSync" | "closeToTray" | "startWithWindows">>): Promise<DesktopSettings>;
     regenerateKey(): Promise<DesktopSettings>;
+  };
+  /** Windows Firewall rule for the sync port. Older desktop builds don't have it. */
+  firewall?: {
+    status(): Promise<FirewallStatus>;
+    allow(): Promise<{ status: FirewallStatus; message?: string }>;
   };
   backups: {
     location: string;

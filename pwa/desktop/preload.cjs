@@ -13,6 +13,10 @@ contextBridge.exposeInMainWorld("abundanceDesktop", {
     set: (patch) => ipcRenderer.invoke("settings:set", patch),
     regenerateKey: () => ipcRenderer.invoke("settings:regenerateKey"),
   },
+  firewall: {
+    status: () => ipcRenderer.invoke("firewall:status"),
+    allow: () => ipcRenderer.invoke("firewall:allow"),
+  },
   backups: {
     location: ipcRenderer.sendSync("backups:location"),
     write: (filename, text) => ipcRenderer.invoke("backups:write", filename, text),

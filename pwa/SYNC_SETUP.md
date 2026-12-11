@@ -8,8 +8,9 @@ Each device keeps a full copy, so both keep working when they can't reach each o
 
 1. Download `AbundanceLocal-<version>-windows.zip`, right-click it and choose **Extract All**. Move `AbundanceLocal-<version>-portable.exe` from the extracted folder somewhere permanent, for example `Documents` or `C:\Apps`. It runs without installing.
 2. Double-click it. Windows SmartScreen may say it "protected your PC", because the app isn't signed. Click **More info → Run anyway**. This happens once for each new version.
-3. Windows Firewall asks whether to allow **Abundance Local** on networks. Tick **Private networks** and click **Allow**. Without this, the phone can't reach the PC.
-4. Optional: right-click the app on the taskbar and pin it, or create a shortcut on the desktop.
+3. Windows Firewall may ask whether to allow **Abundance Local**. Click **Allow**, but this alone isn't always enough: do step 4 as well.
+4. Open **Settings → Sync** and click **Allow phone sync through firewall**, then **Yes** in the Windows prompt. This adds a lasting rule that lets in only devices on your home network and Tailscale. Without it, the phone can't reach the PC. The Sync tab shows "Windows Firewall: phone sync allowed ✓" when it's done.
+5. Optional: right-click the app on the taskbar and pin it, or create a shortcut on the desktop.
 
 Closing the window keeps the app running in the system tray (by the clock), so the phone can still sync. To quit it fully, right-click the tray icon and choose **Quit**. In **Settings → Sync** you can turn on **Start with Windows** so it's always ready.
 
@@ -17,8 +18,8 @@ The PC's data is stored in `%APPDATA%\Abundance Local`. Backups go to `Documents
 
 ## 2. Connect the phone
 
-1. In the Windows app, open **Settings → Sync**. It shows this PC's address (like `192.168.1.20:8787`) and a **pairing key**.
-2. On the phone (Android app 0.5.0 or later), open **Settings → Sync**. Enter the address and the pairing key, then tap **Connect**. The phone must be on the same Wi-Fi as the PC.
+1. In the Windows app, open **Settings → Sync**. It shows this PC's address (like `192.168.1.20:8787`, labelled Wi-Fi or Ethernet) and a **pairing key**.
+2. On the phone (Android app 0.5.0 or later; 0.5.1 gives clearer connection errors), open **Settings → Sync**. Enter the address and the pairing key, then tap **Connect**. The phone must be on the same Wi-Fi as the PC.
 3. If both devices already have tasks, the phone asks which data to keep:
    - **Keep this phone's data**: the PC's copy is replaced. Choose this the first time if your tasks are on the phone.
    - **Keep the PC's data**: the phone's copy is replaced.
@@ -44,8 +45,16 @@ That address works at home too, so you can always use it.
 
 ## Troubleshooting
 
-- **"PC not reachable":** the PC is off or asleep, the Windows app isn't running, or the phone is on a different network (mobile data, guest Wi-Fi). Your changes are kept and sync once the PC can be reached.
-- **Still not reachable on the same Wi-Fi:** the firewall prompt was probably dismissed. Open Windows Security → Firewall & network protection → Allow an app through firewall, find **Abundance Local** and tick **Private**. Also make sure Windows calls your Wi-Fi a *Private* network, not Public.
+- **First, the browser test:** on the phone, open the PC's address (for example `http://192.168.1.20:8787`) in Chrome.
+  - If the page shows `"app":"Abundance Local","ok":true`, the network is fine; check the pairing key.
+  - If it doesn't load, the problem is the network or the firewall. Work through the next points.
+- **"No answer from …":** almost always Windows Firewall. In the Windows app, open **Settings → Sync** and click **Allow phone sync through firewall**. If that button isn't there (older version), open PowerShell as administrator and run:
+  ```
+  New-NetFirewallRule -DisplayName "Abundance Local sync" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow -Profile Any -RemoteAddress LocalSubnet,100.64.0.0/10
+  ```
+- **"No way to reach …":** the phone isn't on the same network as the PC (it's on mobile data, a guest Wi-Fi or a different router), or the address belongs to a virtual adapter. Use the address labelled **Wi-Fi** or **Ethernet**, not one from WSL, Hyper-V (`vEthernet`), VirtualBox or VMware. Some routers isolate Wi-Fi devices from each other ("AP isolation" or "client isolation"); turn that off or use Tailscale.
+- **"… refused the connection":** the Windows app isn't running, or **Let my phone sync with this PC** is off in its Settings → Sync.
+- **"PC not reachable" after it worked before:** the PC is off or asleep, the Windows app was quit, or the phone left the Wi-Fi. Your changes are kept and sync once the PC can be reached.
 - **"Wrong pairing key":** copy it again from the PC. If you click **New key** on the PC, every phone has to reconnect with the new key.
 - **The PC's address changed:** home routers sometimes hand out new addresses. Disconnect on the phone and connect with the new address, or use the Tailscale address, which doesn't change.
 - **Port 8787 is busy:** another program is using it. The Sync tab says so; close that program and restart Abundance.

@@ -48,6 +48,11 @@ function startHubServer(opts) {
     };
     if (req.method === "OPTIONS") return send(204, {});
     const url = new URL(req.url || "/", "http://hub");
+    // Open reachability check: opening the address in the phone's browser shows whether the network
+    // path (Wi-Fi, firewall) works. Reveals nothing about the data.
+    if (req.method === "GET" && url.pathname === "/") {
+      return send(200, { app: "Abundance Local", ok: true, message: "The PC is reachable. Connect from the phone app." });
+    }
     if (!url.pathname.startsWith("/sync")) return send(404, { error: "Not found" });
 
     const ip = req.socket.remoteAddress || "?";

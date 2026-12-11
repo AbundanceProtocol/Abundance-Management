@@ -22,6 +22,9 @@ win:
 # %APPDATA%\Abundance Local, so it is shared with the installed version.
 portable:
   artifactName: AbundanceLocal-${version}-portable.${ext}
+  # Unpack to the same %TEMP% folder on every launch (default is a new random one), so Windows
+  # treats it as the same program and doesn't ask about the firewall again each time.
+  unpackDirName: AbundanceLocal
 nsis:
   oneClick: false
   perMachine: false

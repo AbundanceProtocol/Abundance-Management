@@ -15,6 +15,7 @@ const { pathToFileURL } = require("node:url");
 const { createHub, toBackupPayload } = require("../hub/syncCore.cjs");
 const { createFileStore } = require("../hub/fileStore.cjs");
 const { startHubServer } = require("../hub/server.cjs");
+const { pickAddresses, firewallStatus, allowThroughFirewall } = require("./network.cjs");
 
 const APP_URL = "app://abundance/";
 const DIST = path.join(__dirname, "..", "dist");
@@ -65,16 +66,7 @@ function saveSettings() {
 }
 
 function addresses() {
-  const out = [];
-  for (const [name, list] of Object.entries(os.networkInterfaces())) {
-    for (const a of list || []) {
-      if (a.family !== "IPv4" || a.internal) continue;
-      const [x, y] = a.address.split(".").map(Number);
-      const tailscale = x === 100 && y >= 64 && y <= 127;
-      out.push({ label: tailscale ? "Tailscale (works away from home)" : `Local network (${name})`, url: `http://${a.address}:${PORT}` });
-    }
-  }
-  return out.sort((a, b) => Number(b.label.startsWith("Local")) - Number(a.label.startsWith("Local")));
+  return pickAddresses(os.networkInterfaces(), PORT);
 }
 
 // ─── Hub ─────────────────────────────────────────────────────────────────────
@@ -253,6 +245,8 @@ function registerIpc() {
   ipcMain.handle("hub:exchange", (_e, body) => hub.exchange(body ?? {}));
   ipcMain.handle("hub:replace", (_e, body) => hub.replaceAll(body ?? {}));
   ipcMain.handle("settings:get", () => publicSettings());
+  ipcMain.handle("firewall:status", () => firewallStatus());
+  ipcMain.handle("firewall:allow", () => allowThroughFirewall(PORT));
   ipcMain.handle("settings:set", async (_e, patch) => {
     const p = patch ?? {};
     if (typeof p.closeToTray === "boolean") settings.closeToTray = p.closeToTray;

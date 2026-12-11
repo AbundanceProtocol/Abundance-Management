@@ -20,6 +20,20 @@ const routes: Record<string, Partial<Record<string, Handler>>> = {
       return json({ success: true });
     },
   },
+  "/api/links": {
+    GET: async () => json({ categories: await store.getLinkCategories() }),
+    POST: async (_u, init) => {
+      const body = await readBody<Partial<store.SharedLink>>(init).catch(() => null);
+      if (!body || typeof body.url !== "string" || !body.url.trim()) return json({ error: "url is required" }, 400);
+      const task = await store.saveSharedLink({
+        url: body.url,
+        title: body.title ?? "",
+        category: body.category ?? "",
+        comment: body.comment ?? "",
+      });
+      return json(task, 201);
+    },
+  },
   "/api/tasks": {
     GET: async (url) => json(await store.getTasks(url.searchParams.get("sectionId"))),
     POST: async (_u, init) => json(await store.createTask(await readBody(init)), 201),

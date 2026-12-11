@@ -24,3 +24,4 @@ The user installs each new APK over the old one, so it must update in place with
 - IndexedDB schema changes: bump the version in `src/local/db.ts` and migrate additively in `upgrade(db, oldVersion)`. Never delete or clear stores.
 - Keep `version: 1` backup files importable (`backupImport` in `src/local/store.ts`); the automatic pre-update backups (`src/local/autoBackup.ts`) use that format.
 - `npm run build` runs `tsc --noEmit`; keep it clean.
+- The share-sheet target is native: `ShareReceiverPlugin.java`, registered in `MainActivity.java`, plus the SEND intent filter in `AndroidManifest.xml`. It feeds `src/local/shareIntake.ts` → `/share` (`ShareLinkPage.tsx`), which saves into the section with `role: "links"`.

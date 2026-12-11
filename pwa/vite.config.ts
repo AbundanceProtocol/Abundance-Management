@@ -35,6 +35,8 @@ export default defineConfig({
         display: "standalone",
         background_color: "#1a1d23",
         theme_color: "#1a1d23",
+        // Installed web app appears in Android's share sheet (Chrome); opens the Save to Links form.
+        share_target: { action: "/share", method: "GET", params: { title: "title", text: "text", url: "url" } },
         icons: [
           { src: "icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "icon-512.png", sizes: "512x512", type: "image/png" },

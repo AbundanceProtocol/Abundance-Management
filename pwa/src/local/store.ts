@@ -51,18 +51,76 @@ export async function getSections(): Promise<Section[]> {
   // first-load requests can't each seed the defaults.
   const tx = db.transaction("sections", "readwrite");
   const sections = await tx.store.getAll();
-  if (sections.length > 0) {
-    await tx.done;
-    return sections.map(mapSection).sort(byOrder);
-  }
   const base = { collapsed: false, isSequential: false, topLevelSort: "manual", groupByCategory: false } as const;
-  const defaults: Section[] = [
-    { ...base, _id: newId(), title: "Product Launch", type: "project", order: 0 },
-    { ...base, _id: newId(), title: "Recurring", type: "recurring", order: 1 },
-    { ...base, _id: newId(), title: "To Do List", type: "todo", order: 2 },
-  ] as Section[];
-  await Promise.all([...defaults.map((s) => tx.store.put(s)), tx.done]);
-  return defaults;
+  const added: Section[] =
+    sections.length > 0
+      ? []
+      : ([
+          { ...base, _id: newId(), title: "Product Launch", type: "project", order: 0 },
+          { ...base, _id: newId(), title: "Recurring", type: "recurring", order: 1 },
+          { ...base, _id: newId(), title: "To Do List", type: "todo", order: 2 },
+        ] as Section[]);
+  const all = [...sections, ...added];
+  if (!all.some((s) => s.role === "links")) {
+    // Existing installs and older backups get the Links section on first load.
+    const order = all.reduce((max, s) => Math.max(max, s.order ?? 0), -1) + 1;
+    added.push({ ...base, _id: newId(), title: "Links", type: "todo", order, groupByCategory: true, role: "links" });
+  }
+  await Promise.all([...added.map((s) => tx.store.put(s)), tx.done]);
+  return [...sections, ...added].map(mapSection).sort(byOrder);
+}
+
+export type SharedLink = { url: string; title: string; category: string; comment: string };
+
+/** Distinct categories already used in the Links section, for the share form's drop-down. */
+export async function getLinkCategories(): Promise<string[]> {
+  const links = (await getSections()).find((s) => s.role === "links");
+  if (!links) return [];
+  const tasks = await getTasks(links._id);
+  const set = new Set(tasks.map((t) => (t.category ?? "").trim()).filter(Boolean));
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
+/** Saves a shared link as a task at the top of the Links section. */
+export async function saveSharedLink(link: SharedLink): Promise<TaskItem> {
+  const links = (await getSections()).find((s) => s.role === "links");
+  if (!links) throw new Error("Links section missing");
+  const url = link.url.trim();
+  const title = link.title.trim() || url;
+  const db = await getDB();
+  const tx = db.transaction("tasks", "readwrite");
+  const siblings = (await tx.store.index("sectionId").getAll(links._id)).filter((t) => t.parentId === null);
+  for (const t of siblings) await tx.store.put({ ...t, order: (t.order ?? 0) + 1 });
+  const stamp = now();
+  const doc: TaskItem = {
+    _id: newId(),
+    sectionId: links._id,
+    parentId: null,
+    title,
+    completed: false,
+    depth: 0,
+    order: 0,
+    priority: "medium",
+    timeEstimate: null,
+    timeUnit: "days",
+    notes: link.comment.trim(),
+    urls: url ? [url] : [],
+    startDate: null,
+    dueDate: null,
+    dueTime: null,
+    isCriticalPath: false,
+    isSequential: false,
+    collapsed: false,
+    hideSubtasksOnMainBoard: false,
+    tags: [],
+    category: link.category.trim(),
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  await tx.store.put(doc);
+  await tx.done;
+  notifyChange("tasks");
+  return doc;
 }
 
 export async function updateSection(id: string, patch: Partial<Section>): Promise<void> {

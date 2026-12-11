@@ -35,6 +35,23 @@ npm install
 npm run apk     # → android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+### Saving links from other apps
+
+In any browser or app, tap **Share** and choose **Abundance Local** (shown as "Save to Abundance"). A form opens with:
+- the link and title filled in;
+- a **Category** drop-down with your existing categories, or **+ New category…**;
+- a **Comment** box.
+
+Tap **Save** and you're taken back to the app you were in.
+
+Links are saved to the **Links** section at the end of the board:
+- grouped under category headings, newest first;
+- the comment is shown under each link;
+- tap a link to edit it;
+- tick it off when you've read it.
+
+The installed web app also appears in Chrome's share sheet on Android. In a desktop browser, use the **Save to Abundance** bookmarklet in Settings → Backup.
+
 ### Updating the app
 
 1. Ask for the change (for example in a Claude Code session) and get the new `AbundanceLocal-<version>.apk`.

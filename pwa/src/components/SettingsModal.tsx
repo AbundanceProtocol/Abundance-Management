@@ -1,12 +1,15 @@
 "use client";
 
 import { apiFetch } from "@/local/apiFetch";
-import { saveTextFile } from "@/local/saveFile";
+import { isNativeApp, saveTextFile } from "@/local/saveFile";
 import { readLastAutoBackup, type AutoBackupRecord } from "@/local/autoBackup";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Upload } from "./Icons";
 
-const formatWhen = (iso: string) =>
+const bookmarkletHref = () =>
+  `javascript:(()=>{window.open(${JSON.stringify(window.location.origin + "/share?url=")}+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title),'_blank')})()`;
+
+const formatWhen =(iso: string) =>
   new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 type SettingsTab = "backup" | "calendar" | "account" | "sharing" | "danger";
@@ -317,6 +320,22 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
                     {lastAutoBackup.error
                       ? `Automatic backup before updating to ${lastAutoBackup.version} failed (${formatWhen(lastAutoBackup.at)}): ${lastAutoBackup.error}. It will be retried next time the app opens.`
                       : `Last automatic backup: ${lastAutoBackup.location}/${lastAutoBackup.file} (${formatWhen(lastAutoBackup.at)}).`}
+                  </p>
+                ) : null}
+                {!isNativeApp ? (
+                  <p style={{ margin: 0, fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                    Save links from a desktop browser: drag{" "}
+                    <a
+                      ref={(el) => {
+                        // Set directly: React blocks javascript: URLs in href props.
+                        el?.setAttribute("href", bookmarkletHref());
+                      }}
+                      onClick={(e) => e.preventDefault()}
+                      style={{ color: "var(--accent-blue)", fontWeight: 600 }}
+                    >
+                      Save to Abundance
+                    </a>{" "}
+                    to your bookmarks bar, then click it on any page.
                   </p>
                 ) : null}
                 <p style={{ margin: 0, fontSize: 11, color: "var(--text-muted)" }}>

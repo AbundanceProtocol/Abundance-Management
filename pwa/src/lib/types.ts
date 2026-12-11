@@ -119,6 +119,8 @@ export interface Section {
    * follows `topLevelSort` (independent toggle).
    */
   groupByCategory?: boolean;
+  /** Local app only: marks the section that links shared from other apps are saved into. */
+  role?: "links";
 }
 
 export type NewTask = Omit<TaskItem, "_id" | "createdAt" | "updatedAt">;

@@ -87,9 +87,9 @@ export default function ShareLinkPage() {
       }
       setSaved(true);
       await new Promise((r) => setTimeout(r, 700));
-      // Android app: back to the app the link came from; the board is waiting when Abundance is reopened.
+      // Android app: back to the app the link came from; Links is showing when Abundance is reopened.
       await returnToSourceApp();
-      navigate("/", { replace: true });
+      navigate("/links", { replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -99,7 +99,7 @@ export default function ShareLinkPage() {
 
   const cancel = async () => {
     await returnToSourceApp();
-    navigate("/", { replace: true });
+    navigate("/links", { replace: true });
   };
 
   return (

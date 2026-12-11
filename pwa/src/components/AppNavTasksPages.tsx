@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
 import { SEGMENTED_ACTIVE } from "@/lib/segmentedControlStyles";
-import { Calendar, ClipboardList, FileText, MindMap } from "./Icons";
+import { Calendar, ClipboardList, FileText, Link as LinkIcon, MindMap } from "./Icons";
 
 const SEGMENT_BASE: CSSProperties = {
   fontSize: 12,
@@ -59,6 +59,12 @@ function makeSegments(compact: boolean): NavSegment[] {
       labelFull: "Tasks",
       href: "/",
       icon: <ClipboardList size={s} />,
+    },
+    {
+      key: "links",
+      labelFull: "Links",
+      href: "/links",
+      icon: <LinkIcon size={s} />,
     },
     {
       key: "pages",
@@ -117,7 +123,7 @@ export function AppNavTasksPages({
   active,
   compact = false,
 }: {
-  active: "tasks" | "pages" | "mind-maps" | "calendar";
+  active: "tasks" | "links" | "pages" | "mind-maps" | "calendar";
   compact?: boolean;
 }) {
   const seg = compact ? SEGMENT_BASE_COMPACT : SEGMENT_BASE;

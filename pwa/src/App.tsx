@@ -1,5 +1,6 @@
 import { Suspense, useEffect, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { parseTasksViewParam, tasksViewHref } from "@/lib/tasksViewFilter";
 import ShareLinkPage from "@/components/ShareLinkPage";
 import { startShareIntake } from "@/local/shareIntake";
 import GTDBoard from "@/components/GTDBoard";
@@ -39,6 +40,22 @@ function TaskWorkspaceRoute() {
   return <TaskWorkspaceView key={taskId} taskId={taskId} />;
 }
 
+/** Main board. Old `/?view=x` links now redirect to that scope's own page. */
+function HomeRoute() {
+  const [params] = useSearchParams();
+  const view = params.get("view");
+  if (view) {
+    const scope = parseTasksViewParam(view);
+    if (scope !== "all") {
+      const restParams = new URLSearchParams(params); // copy: never mutate the router's object
+      restParams.delete("view");
+      const rest = restParams.toString();
+      return <Navigate to={tasksViewHref(scope) + (rest ? `?${rest}` : "")} replace />;
+    }
+  }
+  return page(<GTDBoard key="all" scope="all" />);
+}
+
 /** Android app: opens the share form when another app shares a link to Abundance. */
 function ShareIntake() {
   const navigate = useNavigate();
@@ -50,7 +67,11 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={page(<GTDBoard />)} />
+        <Route path="/" element={<HomeRoute />} />
+        <Route path="/projects" element={page(<GTDBoard key="project" scope="project" />)} />
+        <Route path="/recurring" element={page(<GTDBoard key="recurring" scope="recurring" />)} />
+        <Route path="/todo" element={page(<GTDBoard key="todo" scope="todo" />)} />
+        <Route path="/links" element={page(<GTDBoard key="links" scope="links" />)} />
         <Route path="/calendar" element={page(<CalendarStandaloneView />)} />
         <Route path="/pages" element={page(<PagesView />)} />
         <Route path="/mind-maps" element={page(<MindMapsView />)} />

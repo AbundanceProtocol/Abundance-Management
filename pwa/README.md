@@ -35,6 +35,18 @@ npm install
 npm run apk     # → android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+### Pages
+
+| Page | Shows |
+|---|---|
+| `/` | Projects, Recurring and To-do together (no links) |
+| `/projects` | Project sections only |
+| `/recurring` | Recurring sections only |
+| `/todo` | To-do sections only |
+| `/links` | Saved links |
+
+Switch between them with the tabs under the heading. Older `/?view=…` addresses redirect to these pages.
+
 ### Saving links from other apps
 
 In any browser or app, tap **Share** and choose **Abundance Local** (shown as "Save to Abundance"). A form opens with:
@@ -44,7 +56,7 @@ In any browser or app, tap **Share** and choose **Abundance Local** (shown as "S
 
 Tap **Save** and you're taken back to the app you were in.
 
-Links are saved to the **Links** section at the end of the board:
+Links are saved on their own **Links** page (`/links`, in the top navigation), separate from your tasks:
 - grouped under category headings, newest first;
 - the comment is shown under each link;
 - tap a link to edit it;

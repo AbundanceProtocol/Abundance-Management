@@ -3,13 +3,15 @@
 import { apiFetch } from "@/local/apiFetch";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { tasksViewForPath, tasksViewHref } from "@/lib/tasksViewFilter";
 import { useViewportNarrow } from "../lib/useViewportNarrow";
 import type { TaskItem } from "../lib/types";
-import { Calendar, ChevronDown, ClipboardList, FileText, MindMap } from "./Icons";
+import { Calendar, ChevronDown, ClipboardList, FileText, Link as LinkIcon, MindMap } from "./Icons";
 
 const NAV_LINKS = [
   { key: "tasks", label: "Tasks", href: "/", icon: <ClipboardList size={14} /> },
+  { key: "links", label: "Links", href: "/links", icon: <LinkIcon size={14} /> },
   { key: "pages", label: "Pages", href: "/pages", icon: <FileText size={14} /> },
   { key: "mind-maps", label: "Mind Maps", href: "/mind-maps", icon: <MindMap size={14} /> },
   { key: "calendar", label: "Calendar", href: "/calendar", icon: <Calendar size={14} /> },
@@ -57,8 +59,7 @@ function computeTopTasks(allTasks: TaskItem[]): TaskItem[] {
 export function QuickAccessFAB() {
   const isNarrow = useViewportNarrow();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const activeView = searchParams.get("view") ?? "all";
+  const activeView = tasksViewForPath(usePathname() ?? "/") ?? "all";
   const [open, setOpen] = useState(false);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
 
@@ -172,7 +173,7 @@ export function QuickAccessFAB() {
             ).map((opt, i) => (
               <Link
                 key={opt.view}
-                href={`/?view=${opt.view}`}
+                href={tasksViewHref(opt.view)}
                 onClick={() => setOpen(false)}
                 style={{
                   flex: 1,

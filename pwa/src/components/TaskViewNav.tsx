@@ -1,27 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import type { TasksViewFilter } from "@/lib/tasksViewFilter";
+import { tasksViewHref, type TasksViewFilter } from "@/lib/tasksViewFilter";
 import { SEGMENTED_ACTIVE, SEGMENTED_INACTIVE } from "@/lib/segmentedControlStyles";
 
 const VIEWS: { id: TasksViewFilter; label: string; title: string }[] = [
   { id: "all", label: "All", title: "All section types" },
+  {
+    id: "project",
+    label: "Projects",
+    title: "Project sections (critical path, Gantt)",
+  },
   {
     id: "recurring",
     label: "Recurring",
     title: "Recurring tasks & habits",
   },
   { id: "todo", label: "To-do", title: "To-do list sections" },
-  {
-    id: "project",
-    label: "Projects",
-    title: "Project sections (critical path, Gantt)",
-  },
 ];
 
-function hrefForView(id: TasksViewFilter): string {
-  return id === "all" ? "/" : `/?view=${id}`;
-}
+const hrefForView = tasksViewHref;
 
 export default function TaskViewNav({
   active,

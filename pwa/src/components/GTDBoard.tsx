@@ -58,13 +58,17 @@ import {
   ClipboardList,
   FileText,
   MindMap,
+  Link as LinkIcon,
   Settings as SettingsIcon,
 } from "./Icons";
 import SettingsModal from "./SettingsModal";
 import {
   filterSectionsByTasksView,
   parseTasksViewParam,
+  tasksViewDescription,
+  tasksViewHref,
   tasksViewShortLabel,
+  tasksViewTitle,
   type TasksViewFilter,
 } from "@/lib/tasksViewFilter";
 
@@ -184,7 +188,7 @@ const nestStripCollision: CollisionDetection = (args) => {
   return closestCenter(args);
 };
 
-export default function GTDBoard() {
+export default function GTDBoard({ scope }: { scope?: TasksViewFilter } = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -370,9 +374,14 @@ export default function GTDBoard() {
   );
 
   const tasksView: TasksViewFilter = useMemo(
-    () => parseTasksViewParam(searchParams.get("view")),
-    [searchParams]
+    () => scope ?? parseTasksViewParam(searchParams.get("view")),
+    [scope, searchParams]
   );
+  const pageTitle = tasksViewTitle(tasksView);
+
+  useEffect(() => {
+    document.title = tasksView === "all" ? "Abundance" : `${pageTitle} · Abundance`;
+  }, [tasksView, pageTitle]);
 
   const visibleSections = useMemo(
     () => filterSectionsByTasksView(sections, tasksView),
@@ -645,7 +654,7 @@ export default function GTDBoard() {
       >
         {viewportNarrow && !mobileBoardMenuOpen && (
           <MobileAppMenuCollapsedBar
-            title="Project Manager"
+            title={pageTitle}
             subtitle={`${tasksViewShortLabel(tasksView)} · ${boardLayoutModeLabel(boardLayoutMode)}`}
             menuId="board-full-menu"
             onExpand={() => setMobileBoardMenuOpen(true)}
@@ -664,6 +673,21 @@ export default function GTDBoard() {
                 >
                   <ClipboardList size={12} />
                   Tasks
+                </Link>
+                <span style={{ color: "var(--text-muted)", margin: "0 6px" }}>
+                  ·
+                </span>
+                <Link
+                  href="/links"
+                  style={{
+                    color: "var(--accent-blue)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                >
+                  <LinkIcon size={12} />
+                  Links
                 </Link>
                 <span style={{ color: "var(--text-muted)", margin: "0 6px" }}>
                   ·
@@ -753,7 +777,7 @@ export default function GTDBoard() {
                     minWidth: 0,
                   }}
                 >
-                  Project Manager
+                  {pageTitle}
                 </h1>
                 <MobileAppMenuCollapseButton
                   inline
@@ -771,7 +795,7 @@ export default function GTDBoard() {
                   letterSpacing: "-0.01em",
                 }}
               >
-                Project Manager
+                {pageTitle}
               </h1>
             )}
             <p
@@ -781,14 +805,16 @@ export default function GTDBoard() {
                 margin: "4px 0 0",
               }}
             >
-              GTD + Critical Path Method
+              {tasksView === "all" ? "GTD + Critical Path Method" : tasksViewDescription(tasksView)}
             </p>
             <div style={{ marginTop: 10 }}>
-              <AppNavTasksPages active="tasks" compact={viewportNarrow} />
+              <AppNavTasksPages active={tasksView === "links" ? "links" : "tasks"} compact={viewportNarrow} />
             </div>
-            <div style={{ marginTop: 10, maxWidth: 560 }}>
-              <TaskViewNav active={tasksView} compact={viewportNarrow} />
-            </div>
+            {tasksView !== "links" && (
+              <div style={{ marginTop: 10, maxWidth: 560 }}>
+                <TaskViewNav active={tasksView} compact={viewportNarrow} />
+              </div>
+            )}
           </div>
           <div
             style={{
@@ -883,7 +909,7 @@ export default function GTDBoard() {
                 ).map((opt, i) => (
                   <Link
                     key={opt.view}
-                    href={`/?view=${opt.view}`}
+                    href={tasksViewHref(opt.view)}
                     scroll={false}
                     onClick={() => setMobileBoardMenuOpen(false)}
                     style={{

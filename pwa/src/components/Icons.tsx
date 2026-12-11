@@ -124,6 +124,21 @@ export function Clock({ size = 16, className = "" }: IconProps) {
   );
 }
 
+/** Bell — task reminders */
+export function Bell({ size = 16, className = "" }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className}>
+      <path
+        d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1 1H3l1-1Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <path d="M6.75 13.5a1.25 1.25 0 0 0 2.5 0" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 /** Play / start */
 export function Play({ size = 16, className = "" }: IconProps) {
   return (

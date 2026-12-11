@@ -96,6 +96,16 @@ The Windows app (`AbundanceLocal-<version>-portable.exe`) is the same app as a d
 
 It posts to `http://127.0.0.1:8787/share` on the Windows app. The hub server (`hub/server.cjs`) accepts that only from this PC, with a localhost Host header and a browser-extension Origin. The main process then passes the link to the app window (`src/local/desktopShare.ts`), which saves it through the same `/api/links` route as the phone's share page.
 
+## Reminders
+
+In a task's details, switch on **Remind me** under the due date. You can add reminders **1 day before** and **1 hour before** as well. Without a due time, 9:00 on the due date is used. The setting is saved on the task, so it syncs.
+
+- **Android app:** reminders are scheduled on the phone and appear even when the app is closed. Android asks for permission to show notifications the first time. A reminder set on the PC reaches the phone the next time the phone syncs (when you open the app), so open it after planning on the PC.
+- **Windows app:** reminders appear as Windows notifications while the app is open or in the tray. The app adds itself to the Start menu, which Windows needs before it will show them. Clicking a reminder opens the task.
+- **Browser version:** shows no reminders.
+
+How it works: `src/local/reminderTimes.ts` computes the reminders from all tasks. `src/local/reminders.ts` recomputes them after every change and hands them to `@capacitor/local-notifications` on the phone or to `desktop/reminders.cjs` on Windows.
+
 ## Your data
 
 - Without sync, data lives only on the device (and in the browser) where you entered it. Different browsers, devices or browser profiles each have their own separate data. The Windows and Android apps can share one database through sync (above).

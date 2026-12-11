@@ -16,6 +16,7 @@ const { createHub, toBackupPayload } = require("../hub/syncCore.cjs");
 const { createFileStore } = require("../hub/fileStore.cjs");
 const { startHubServer } = require("../hub/server.cjs");
 const { pickAddresses, firewallStatus, allowThroughFirewall } = require("./network.cjs");
+const { createReminderService, ensureStartMenuShortcut } = require("./reminders.cjs");
 
 const APP_URL = "app://abundance/";
 const DIST = path.join(__dirname, "..", "dist");
@@ -170,6 +171,16 @@ let quitting = false;
 
 const iconPath = () => path.join(DIST, "icon-512.png");
 
+/** @type {ReturnType<typeof createReminderService> | null} */
+let reminders = null;
+
+function openTaskFromReminder(taskId) {
+  showWindow();
+  const send = () => win?.webContents.send("reminders:open", String(taskId));
+  if (win?.webContents.isLoading()) win.webContents.once("did-finish-load", send);
+  else send();
+}
+
 function showWindow() {
   if (!win) createWindow();
   else {
@@ -269,6 +280,7 @@ function registerIpc() {
   ipcMain.handle("hub:exchange", (_e, body) => hub.exchange(body ?? {}));
   ipcMain.handle("hub:replace", (_e, body) => hub.replaceAll(body ?? {}));
   ipcMain.handle("settings:get", () => publicSettings());
+  ipcMain.handle("reminders:set", (_e, list) => reminders?.set(list));
   ipcMain.handle("firewall:status", () => firewallStatus());
   ipcMain.handle("firewall:allow", () => allowThroughFirewall(PORT));
   ipcMain.handle("settings:set", async (_e, patch) => {
@@ -331,6 +343,13 @@ app.whenReady().then(async () => {
     // In-app routes like /links aren't files: serve the app's index.html for them.
     if (!rel || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, "index.html");
     return net.fetch(pathToFileURL(file).toString());
+  });
+  ensureStartMenuShortcut({ appId: "org.abundanceprotocol.local", appDataDir: app.getPath("appData") });
+  reminders = createReminderService({
+    dataDir: app.getPath("userData"),
+    iconPath: iconPath(),
+    onOpen: openTaskFromReminder,
+    fallback: (title, body) => tray?.displayBalloon({ title, content: body, iconType: "info" }),
   });
   loadSettings();
   openHub();

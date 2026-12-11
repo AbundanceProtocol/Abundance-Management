@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "@/local/apiFetch";
+import ReminderControls from "./ReminderControls";
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   TaskItem,
@@ -1298,6 +1299,9 @@ export default function TaskDetailPanel({
             </p>
           </div>
         )}
+
+        {/* Reminders (Android + Windows apps) */}
+        <ReminderControls task={task} dueDate={dueDate} dueTime={dueTime ?? ""} onChange={persistPartial} />
 
         {/* Recurrence (recurring section only) */}
         {section?.type === "recurring" && (

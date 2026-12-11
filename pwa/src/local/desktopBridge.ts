@@ -1,5 +1,7 @@
 /** What the Windows app's preload script (desktop/preload.cjs) exposes. Absent in the browser and on Android. */
 
+import type { Reminder } from "./reminderTimes";
+
 export type HubInfo = {
   hubId: string;
   hasData: boolean;
@@ -42,6 +44,12 @@ export type DesktopBridge = {
     get(): Promise<DesktopSettings>;
     set(patch: Partial<Pick<DesktopSettings, "phoneSync" | "closeToTray" | "startWithWindows">>): Promise<DesktopSettings>;
     regenerateKey(): Promise<DesktopSettings>;
+  };
+  /** Task reminders shown as Windows notifications (see src/local/reminders.ts). */
+  reminders?: {
+    set(list: Reminder[]): Promise<void>;
+    /** Called with the task id when a reminder is clicked. Returns an unsubscribe function. */
+    onOpen(cb: (taskId: string) => void): () => void;
   };
   /** Windows Firewall rule for the sync port. Older desktop builds don't have it. */
   firewall?: {

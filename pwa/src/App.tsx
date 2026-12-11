@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams, useSear
 import { parseTasksViewParam, tasksViewHref } from "@/lib/tasksViewFilter";
 import ShareLinkPage from "@/components/ShareLinkPage";
 import { startShareIntake } from "@/local/shareIntake";
+import { onReminderOpened } from "@/local/reminders";
 import GTDBoard from "@/components/GTDBoard";
 import CalendarStandaloneView from "@/components/CalendarStandaloneView";
 import MindMapsView from "@/components/MindMapsView";
@@ -63,6 +64,13 @@ function ShareIntake() {
   return null;
 }
 
+/** Android and Windows apps: open the task when its reminder notification is tapped. */
+function ReminderTaps() {
+  const navigate = useNavigate();
+  useEffect(() => onReminderOpened((taskId) => navigate(`/task/${taskId}`)), [navigate]);
+  return null;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -81,6 +89,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <ShareIntake />
+      <ReminderTaps />
       <Suspense fallback={null}>
         <QuickAccessFAB />
       </Suspense>

@@ -1,7 +1,7 @@
 {
   "name": "abundance-local",
   "productName": "Abundance Local",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Abundance Local: offline task manager",
   "author": "Abundance",
   "private": true,
@@ -21,6 +21,7 @@
   "dependencies": {
     "@capacitor/core": "^9.1.1",
     "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.0",
     "@capacitor/share": "^9.0.2",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",

@@ -7,6 +7,7 @@ import { isDesktopApp } from "./local/desktopBridge";
 import { runPlatformPreUpdateBackup } from "./local/autoBackup";
 import { startSync } from "./local/sync";
 import { registerDesktopShare } from "./local/desktopShare";
+import { startReminders } from "./local/reminders";
 import "./globals.css";
 
 async function start() {
@@ -24,6 +25,7 @@ async function start() {
     </StrictMode>
   );
   void startSync().catch((e: unknown) => console.error("Sync failed to start", e));
+  void startReminders().catch((e: unknown) => console.error("Reminders failed to start", e));
 }
 
 void start();

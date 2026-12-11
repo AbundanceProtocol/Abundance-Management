@@ -13,6 +13,14 @@ contextBridge.exposeInMainWorld("abundanceDesktop", {
     set: (patch) => ipcRenderer.invoke("settings:set", patch),
     regenerateKey: () => ipcRenderer.invoke("settings:regenerateKey"),
   },
+  reminders: {
+    set: (list) => ipcRenderer.invoke("reminders:set", list),
+    onOpen: (cb) => {
+      const listener = (_e, taskId) => cb(taskId);
+      ipcRenderer.on("reminders:open", listener);
+      return () => ipcRenderer.removeListener("reminders:open", listener);
+    },
+  },
   firewall: {
     status: () => ipcRenderer.invoke("firewall:status"),
     allow: () => ipcRenderer.invoke("firewall:allow"),

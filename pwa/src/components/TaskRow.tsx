@@ -252,7 +252,8 @@ export default function TaskRow({
     if (task.dueDate?.trim()) {
       const base = formatDueDate(task.dueDate);
       const tm = formatDueTimeDisplay(task.dueTime);
-      return tm ? `${base} · ${tm}` : base;
+      const bell = task.notify ? "🔔 " : "";
+      return tm ? `${bell}${base} · ${tm}` : `${bell}${base}`;
     }
     if (sectionType === "recurring" && task.dueTime?.trim()) {
       return formatDueTimeDisplay(task.dueTime);

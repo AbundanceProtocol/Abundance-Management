@@ -35,4 +35,9 @@ Before release, run the desktop app under `xvfb-run` (`ABUNDANCE_USER_DATA` and 
 - The hub (`hub/*.cjs`) and the client must agree on the change shape `{kind, id, at, deleted?, data?}`. Keep the hub's `exchange` and `replace` backward compatible, because the phone and the PC may be on different versions.
 - `npm run build` runs `tsc --noEmit`; keep it clean.
 - Android 17+ (target SDK 37) blocks local-network connections unless the app holds `ACCESS_LOCAL_NETWORK` ("Nearby devices"). Without it, sync to the PC times out while Chrome on the same phone works. It is declared in `AndroidManifest.xml` and requested at runtime by `LocalNetworkPlugin.java` via `src/local/localNetwork.ts` (`ensureLocalNetwork()` in `probe()` and once per session in sync runs). Keep both if you raise the target SDK.
+- Reminders: the settings are task fields (`notify`, `notifyDayBefore`, `notifyHourBefore`), so they sync with the task. Never schedule a notification on its own. `src/local/reminders.ts` recomputes the full list from all tasks (`computeReminders` in `reminderTimes.ts`) after any local or synced change.
+  - **Phone:** replaces all pending notifications. Ids are FNV hashes of `taskId:kind`.
+  - **Windows app** (`desktop/reminders.cjs`): fires them on a 20 s timer and remembers what it has shown in `reminders-fired.json`, keyed by `key@at`.
+  - **Android exact timing:** keep `USE_EXACT_ALARM` in the manifest. Without it, the plugin opens the "Alarms & reminders" settings screen on schedule; `scheduleOnPhone` falls back to inexact alarms if it's ever missing.
+  - **Windows notifications** need the Start-menu shortcut with the AppUserModelID that `ensureStartMenuShortcut` creates.
 - The share-sheet target is native: `ShareReceiverPlugin.java`, registered in `MainActivity.java`, plus the SEND intent filter in `AndroidManifest.xml`. It feeds `src/local/shareIntake.ts` → `/share` (`ShareLinkPage.tsx`), which saves into the section with `role: "links"`.

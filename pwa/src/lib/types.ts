@@ -31,6 +31,15 @@ export interface TaskItem {
   dueDate: string | null;
   /** `HH:mm` local — todo: due time (with due date); recurring: scheduled time (optional without due date). */
   dueTime?: string | null;
+  /**
+   * Reminder at the due date/time (09:00 when there's no due time), shown by the Android and
+   * Windows apps. See src/local/reminderTimes.ts.
+   */
+  notify?: boolean;
+  /** With `notify`: also remind the day before, at the same time. */
+  notifyDayBefore?: boolean;
+  /** With `notify`: also remind one hour before. */
+  notifyHourBefore?: boolean;
   isCriticalPath: boolean;
   isSequential: boolean;
   collapsed: boolean;

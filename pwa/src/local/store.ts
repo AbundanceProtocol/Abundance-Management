@@ -1,6 +1,7 @@
 import type { NewTask, Section, TaskItem } from "@/lib/types";
 import { DEFAULT_PAGES_ENVIRONMENT, type PagesEnvironment } from "@/lib/pagesTypes";
 import { DEFAULT_MIND_MAPS_ENVIRONMENT, type MindMapsEnvironment } from "@/lib/mindMapTypes";
+import { ARTICLE_KEY_PREFIX, articleKey, emptyArticle, newArticleId, normalizeArticle, type Article } from "@/lib/articlesTypes";
 import { normalizeUrlsFromDoc } from "@/lib/taskUrls";
 import { subtreeNodesPreorder } from "@/lib/duplicateTaskTree";
 import type { IDBPTransaction } from "idb";
@@ -21,12 +22,18 @@ export type BackupPayload = {
   tasks: Record<string, unknown>[];
   pagesEnvironment: unknown | null;
   mindMapsEnvironment: unknown | null;
+  /** Added in 0.8.0; older backups have none. */
+  articles?: Record<string, unknown>[];
 };
 
 const PAGES_KEY = "pagesEnvironment";
 const MIND_MAPS_KEY = "mindMapsEnvironment";
 /** kv records that sync between devices. */
 export const SYNCED_KV_KEYS = [PAGES_KEY, MIND_MAPS_KEY];
+/** Articles are kv records `article:<id>`, one per article, so each syncs on its own. */
+const ARTICLE_RANGE = () => IDBKeyRange.bound(ARTICLE_KEY_PREFIX, ARTICLE_KEY_PREFIX + "\uffff");
+/** Whether a kv record syncs between devices. */
+export const isSyncedKv = (id: string) => KV_SYNCED.has(id) || id.startsWith(ARTICLE_KEY_PREFIX);
 
 let lastStamp = 0;
 /** ISO time, strictly increasing within this session (sync orders changes by it). */
@@ -359,13 +366,86 @@ export const setPagesEnvironment = (env: PagesEnvironment) => setKv(PAGES_KEY, e
 export const getMindMapsEnvironment = () => getKv<MindMapsEnvironment>(MIND_MAPS_KEY, DEFAULT_MIND_MAPS_ENVIRONMENT);
 export const setMindMapsEnvironment = (env: MindMapsEnvironment) => setKv(MIND_MAPS_KEY, env);
 
+// ─── Articles ─────────────────────────────────────────────────────────────────
+
+export async function listArticles(): Promise<Article[]> {
+  const db = await getDB();
+  const recs = await db.getAll("kv", ARTICLE_RANGE());
+  return recs.map((r) => normalizeArticle(r.value, r.key.slice(ARTICLE_KEY_PREFIX.length))).sort(byOrder);
+}
+
+export async function getArticle(id: string): Promise<Article | null> {
+  const db = await getDB();
+  const rec = await db.get("kv", articleKey(id));
+  return rec ? normalizeArticle(rec.value, id) : null;
+}
+
+/** Creates an empty article at the top of the list. */
+export async function createArticle(): Promise<Article> {
+  const existing = await listArticles();
+  const order = existing.length ? Math.min(...existing.map((a) => a.order)) - 1 : 0;
+  const a = emptyArticle(newArticleId(), order, now());
+  await setKv(articleKey(a.id), a);
+  return a;
+}
+
+/** Articles deleted on this device this session: a late autosave must not bring them back. */
+const deletedArticles = new Set<string>();
+
+export async function saveArticle(a: Article): Promise<Article> {
+  const saved = { ...a, updatedAt: now() };
+  if (deletedArticles.has(a.id)) return saved;
+  await setKv(articleKey(a.id), saved);
+  return saved;
+}
+
+export async function deleteArticle(id: string): Promise<void> {
+  deletedArticles.add(id);
+  await write(
+    ["kv"],
+    async (tx, touch) => {
+      await tx.objectStore("kv").delete(articleKey(id));
+      touch("kv", articleKey(id));
+    },
+    articleKey(id)
+  );
+}
+
+/** Saves the new order (array order) of all articles in one transaction. */
+export async function reorderArticles(ids: string[]): Promise<void> {
+  await write(
+    ["kv"],
+    async (tx, touch) => {
+      const kv = tx.objectStore("kv");
+      for (let i = 0; i < ids.length; i++) {
+        const rec = await kv.get(articleKey(ids[i]));
+        if (!rec) continue;
+        const a = normalizeArticle(rec.value, ids[i]);
+        if (a.order === i) continue;
+        await kv.put({ key: rec.key, value: { ...a, order: i, updatedAt: now() }, updatedAt: now() });
+        touch("kv", rec.key);
+      }
+    },
+    "articles"
+  );
+}
+
+async function clearArticles(tx: WriteTx, touch: Touch): Promise<void> {
+  const kv = tx.objectStore("kv");
+  for (const key of (await kv.getAllKeys(ARTICLE_RANGE())) as string[]) {
+    await kv.delete(key);
+    touch("kv", key);
+  }
+}
+
 export async function backupExport(): Promise<BackupPayload> {
   const db = await getDB();
-  const [sections, tasks, pages, maps] = await Promise.all([
+  const [sections, tasks, pages, maps, articles] = await Promise.all([
     db.getAll("sections"),
     db.getAll("tasks"),
     db.get("kv", PAGES_KEY),
     db.get("kv", MIND_MAPS_KEY),
+    db.getAll("kv", ARTICLE_RANGE()),
   ]);
   return {
     version: 1,
@@ -374,6 +454,7 @@ export async function backupExport(): Promise<BackupPayload> {
     tasks: tasks.sort(byOrder) as unknown as Record<string, unknown>[],
     pagesEnvironment: pages?.value ?? null,
     mindMapsEnvironment: maps?.value ?? null,
+    articles: articles.map((r) => r.value as Record<string, unknown>),
   };
 }
 
@@ -391,6 +472,7 @@ export async function backupImport(body: {
   tasks: Record<string, unknown>[];
   pagesEnvironment?: unknown | null;
   mindMapsEnvironment?: unknown | null;
+  articles?: unknown;
 }): Promise<void> {
   await write(
     ["sections", "tasks", "kv"],
@@ -418,6 +500,16 @@ export async function backupImport(body: {
         await kv.put({ key: MIND_MAPS_KEY, value: body.mindMapsEnvironment, updatedAt: now() });
         touch("kv", MIND_MAPS_KEY);
       }
+      if (Array.isArray(body.articles)) {
+        // Backups from before 0.8.0 have no articles; those leave the current articles alone.
+        await clearArticles(tx, touch);
+        for (const raw of body.articles) {
+          const a = normalizeArticle(raw);
+          if (!a.id) a.id = newId();
+          await kv.put({ key: articleKey(a.id), value: a, updatedAt: now() });
+          touch("kv", articleKey(a.id));
+        }
+      }
     },
     "all"
   );
@@ -433,6 +525,7 @@ export async function resetApplicationData(): Promise<void> {
       await kv.put({ key: MIND_MAPS_KEY, value: DEFAULT_MIND_MAPS_ENVIRONMENT, updatedAt: now() });
       touch("kv", PAGES_KEY);
       touch("kv", MIND_MAPS_KEY);
+      await clearArticles(tx, touch);
     },
     "all"
   );
@@ -453,7 +546,7 @@ export async function readOutbox(): Promise<SyncChange[]> {
   for (const e of entries) {
     const [, kind, ...rest] = e.key.split(":");
     const id = rest.join(":");
-    if (kind === "kv" && !KV_SYNCED.has(id)) continue;
+    if (kind === "kv" && !isSyncedKv(id)) continue;
     if (kind !== "sections" && kind !== "tasks" && kind !== "kv") continue;
     const rec = await tx.objectStore(kind).get(id);
     const doc = kind === "kv" ? ((rec as KvRecord | undefined)?.value ?? null) : (rec ?? null);
@@ -483,6 +576,7 @@ export async function queueEverything(): Promise<void> {
       for (const id of (await tx.objectStore("sections").getAllKeys()) as string[]) touch("sections", id);
       for (const id of (await tx.objectStore("tasks").getAllKeys()) as string[]) touch("tasks", id);
       for (const key of SYNCED_KV_KEYS) if (await tx.objectStore("kv").get(key)) touch("kv", key);
+      for (const key of (await tx.objectStore("kv").getAllKeys(ARTICLE_RANGE())) as string[]) touch("kv", key);
     },
     "sync"
   );
@@ -501,6 +595,7 @@ export async function readEverything(): Promise<SyncChange[]> {
     const rec = await db.get("kv", key);
     if (rec) out.push({ kind: "kv", id: key, doc: rec.value, at });
   }
+  for (const rec of await db.getAll("kv", ARTICLE_RANGE())) out.push({ kind: "kv", id: rec.key, doc: rec.value, at });
   return out;
 }
 
@@ -519,11 +614,12 @@ export async function applyRemote(changes: SyncChange[], opts: { replace?: boole
     await tx.objectStore("sections").clear();
     await tx.objectStore("tasks").clear();
     for (const key of SYNCED_KV_KEYS) await tx.objectStore("kv").delete(key);
+    await tx.objectStore("kv").delete(ARTICLE_RANGE());
     for (const key of await sync.getAllKeys(IDBKeyRange.bound("out:", "out:￿"))) await sync.delete(key);
   }
   let applied = 0;
   for (const c of changes) {
-    if (c.kind === "kv" && !KV_SYNCED.has(c.id)) continue;
+    if (c.kind === "kv" && !isSyncedKv(c.id)) continue;
     const key = outboxKey(c.kind, c.id);
     const pending = await sync.get(key);
     if (pending?.at && pending.at > c.at) continue; // our newer edit will be pushed

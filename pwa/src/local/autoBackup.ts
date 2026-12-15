@@ -87,6 +87,10 @@ function toBackupJson(s: Snapshot): string {
       tasks: [...s.tasks].sort(byOrder),
       pagesEnvironment: s.kv.get("pagesEnvironment") ?? null,
       mindMapsEnvironment: s.kv.get("mindMapsEnvironment") ?? null,
+      articles: [...s.kv.entries()]
+        .filter(([key]) => key.startsWith("article:"))
+        .map(([, value]) => value as Record<string, unknown>)
+        .sort(byOrder),
     },
     null,
     2

@@ -106,6 +106,17 @@ In a task's details, switch on **Remind me** under the due date. You can add rem
 
 How it works: `src/local/reminderTimes.ts` computes the reminders from all tasks. `src/local/reminders.ts` recomputes them after every change and hands them to `@capacitor/local-notifications` on the phone or to `desktop/reminders.cjs` on Windows.
 
+## Articles
+
+**Articles** (in the top bar) plans persuasive pieces backward from the conclusion. Everything is typed by you; nothing is generated. Tap an article to open its planner:
+
+1. **Destination**: the one sentence the reader should believe by the end, and the question it leaves open.
+2. **Blocking belief**: whether it's a misconception or a knowledge gap, what the reader believes (in their words) and why they hold it.
+3. **Chain**: starting from the destination, press **Add the step before** to add the step the reader needs just before it, and repeat until you reach the opening. Steps are shown in reading order, and each one keeps its "built #" (the order you wrote it). Each step has the question it answers, the belief the reader ends with, why it's needed, a role, an escalation and the evidence needed. The opening (concrete problem and hook question) sits at the top.
+4. **Check**: say whether the chain connects; if not, list the breaks (between which steps, the problem, detail and a suggested fix). A checklist shows the rules from the method (3–7 loops, one step that confronts the blocking belief, ending on resolution, and so on).
+
+**Copy as outline** copies the plan as Markdown. Articles save as you type, sync between the phone and the PC, and are included in backups. Each article is stored and synced as its own record, so editing different articles on two devices never overwrites either.
+
 ## Your data
 
 - Without sync, data lives only on the device (and in the browser) where you entered it. Different browsers, devices or browser profiles each have their own separate data. The Windows and Android apps can share one database through sync (above).

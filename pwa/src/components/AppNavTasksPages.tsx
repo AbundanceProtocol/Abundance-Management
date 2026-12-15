@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
 import { SEGMENTED_ACTIVE } from "@/lib/segmentedControlStyles";
-import { Calendar, ClipboardList, FileText, Link as LinkIcon, MindMap } from "./Icons";
+import { Article, Calendar, ClipboardList, FileText, Link as LinkIcon, MindMap } from "./Icons";
 
 const SEGMENT_BASE: CSSProperties = {
   fontSize: 12,
@@ -73,6 +73,12 @@ function makeSegments(compact: boolean): NavSegment[] {
       icon: <FileText size={s} />,
     },
     {
+      key: "articles",
+      labelFull: "Articles",
+      href: "/articles",
+      icon: <Article size={s} />,
+    },
+    {
       key: "mind-maps",
       labelFull: "Mind Maps",
       href: "/mind-maps",
@@ -91,6 +97,7 @@ function segmentLabel(seg: NavSegment, density: Density): string {
   if (density === "icons") return "";
   if (density === "abbrev" && seg.key === "mind-maps") return "Map";
   if (density === "abbrev" && seg.key === "calendar") return "Cal";
+  if (density === "abbrev" && seg.key === "articles") return "Art";
   return seg.labelFull;
 }
 
@@ -123,7 +130,7 @@ export function AppNavTasksPages({
   active,
   compact = false,
 }: {
-  active: "tasks" | "links" | "pages" | "mind-maps" | "calendar";
+  active: "tasks" | "links" | "pages" | "articles" | "mind-maps" | "calendar";
   compact?: boolean;
 }) {
   const seg = compact ? SEGMENT_BASE_COMPACT : SEGMENT_BASE;
@@ -196,7 +203,7 @@ export function AppNavTasksPages({
           const label = segmentLabel(s, density);
           const needsOverride =
             density === "icons" ||
-            (density === "abbrev" && (s.key === "mind-maps" || s.key === "calendar"));
+            (density === "abbrev" && (s.key === "mind-maps" || s.key === "calendar" || s.key === "articles"));
           const a11yOverride = needsOverride ? s.labelFull : undefined;
           const tip = needsOverride ? s.labelFull : undefined;
           const content = (

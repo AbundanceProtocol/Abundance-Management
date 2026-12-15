@@ -34,6 +34,7 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
     sections: number;
     tasks: number;
     hasPages: boolean;
+    articles: number | null;
     raw: unknown;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +92,7 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
           setError("Invalid backup file format.");
           return;
         }
-        setImportPreview({ sections: raw.sections.length, tasks: raw.tasks.length, hasPages: raw.pagesEnvironment != null, raw });
+        setImportPreview({ sections: raw.sections.length, tasks: raw.tasks.length, hasPages: raw.pagesEnvironment != null, articles: Array.isArray(raw.articles) ? raw.articles.length : null, raw });
       } catch {
         setError("Could not parse file as JSON.");
       }
@@ -368,6 +369,7 @@ export default function SettingsModal({ open, onClose, onImportComplete, initial
                       <li>{importPreview.sections} section(s)</li>
                       <li>{importPreview.tasks} task(s)</li>
                       {importPreview.hasPages && <li>Pages data included</li>}
+                      {importPreview.articles !== null && <li>{importPreview.articles} articles</li>}
                     </ul>
                     <div style={{ display: "flex", gap: 8 }}>
                       <button

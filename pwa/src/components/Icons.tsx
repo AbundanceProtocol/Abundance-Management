@@ -97,6 +97,17 @@ export function FileText({ size = 16, className = "" }: IconProps) {
   );
 }
 
+/** Document with a pen: Articles */
+export function Article({ size = 16, className = "" }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className}>
+      <path d="M9.5 14H3V2h7l2 2v2.5" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M5 6h4M5 8.5h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M13.5 8.5l-4 4L8.5 14l1.5-1 4-4-0.5-0.5z" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function Link({ size = 16, className = "" }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className}>

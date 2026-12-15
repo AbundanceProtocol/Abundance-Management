@@ -160,6 +160,10 @@ function toBackupPayload(state) {
     tasks: of("tasks"),
     pagesEnvironment: kv("pagesEnvironment"),
     mindMapsEnvironment: kv("mindMapsEnvironment"),
+    articles: live
+      .filter((s) => s.kind === "kv" && String(s.id).startsWith("article:"))
+      .map((s) => /** @type {Record<string, unknown>} */ (s.doc))
+      .sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0)),
   };
 }
 

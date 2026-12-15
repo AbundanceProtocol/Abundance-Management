@@ -8,6 +8,7 @@ import GTDBoard from "@/components/GTDBoard";
 import CalendarStandaloneView from "@/components/CalendarStandaloneView";
 import MindMapsView from "@/components/MindMapsView";
 import PagesView from "@/components/PagesView";
+import ArticlesView from "@/components/ArticlesView";
 import TaskZoomView from "@/components/TaskZoomView";
 import TaskWorkspaceView from "@/components/TaskWorkspaceView";
 import { QuickAccessFAB } from "@/components/QuickAccessFAB";
@@ -82,6 +83,8 @@ export default function App() {
         <Route path="/links" element={page(<GTDBoard key="links" scope="links" />)} />
         <Route path="/calendar" element={page(<CalendarStandaloneView />)} />
         <Route path="/pages" element={page(<PagesView />)} />
+        <Route path="/articles" element={page(<ArticlesView />)} />
+        <Route path="/articles/:articleId" element={page(<ArticlesView />)} />
         <Route path="/mind-maps" element={page(<MindMapsView />)} />
         <Route path="/task/:taskId" element={page(<TaskZoomRoute />)} />
         <Route path="/task/:taskId/workspace" element={page(<TaskWorkspaceRoute />)} />

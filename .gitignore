@@ -44,3 +44,4 @@ data/
 /pwa/node_modules
 /pwa/dist
 /pwa/release
+/pwa/out

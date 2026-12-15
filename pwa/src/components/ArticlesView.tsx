@@ -10,7 +10,7 @@ import { Article as ArticleIcon, ChevronLeft, MoreVertical, Plus } from "./Icons
 import ArticlePlanner from "./ArticlePlanner";
 import { useBoardDndSensors } from "@/lib/boardDndSensors";
 import { useViewportNarrow } from "@/lib/useViewportNarrow";
-import { articleSummary, type Article } from "@/lib/articlesTypes";
+import { STAGE_LABELS, articleStage, articleSummary, type Article, type ArticleStage } from "@/lib/articlesTypes";
 import { DATA_CHANGED_EVENT } from "@/local/db";
 import { createArticle, deleteArticle, listArticles, reorderArticles, saveArticle } from "@/local/store";
 
@@ -103,9 +103,10 @@ export default function ArticlesView() {
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd}>
         <SortableContext items={articles.map((a) => a.id)} strategy={verticalListSortingStrategy}>
           <div style={{ padding: "8px 0" }}>
-            {articles.map((a) => (
+            {articles.map((a, i) => (
               <ArticleRow
                 key={a.id}
+                index={i}
                 article={a}
                 selected={a.id === articleId}
                 isDragging={activeDragId === a.id}
@@ -202,7 +203,39 @@ function EmptyState({ hasArticles, onNew }: { hasArticles: boolean; onNew: () =>
   );
 }
 
+const STAGE_COLORS: Record<ArticleStage, string> = {
+  not_started: "var(--text-muted)",
+  conclusion: "var(--accent-green)",
+  belief: "var(--accent-purple)",
+  chain: "var(--accent-blue)",
+};
+
+function StagePill({ stage }: { stage: ArticleStage }) {
+  const color = STAGE_COLORS[stage];
+  return (
+    <span
+      data-testid="article-row-stage"
+      data-stage={stage}
+      style={{
+        flexShrink: 0,
+        fontSize: 10,
+        fontWeight: 600,
+        lineHeight: "16px",
+        padding: "0 7px",
+        borderRadius: 999,
+        whiteSpace: "nowrap",
+        color,
+        border: `1px solid color-mix(in srgb, ${color} 55%, transparent)`,
+        background: `color-mix(in srgb, ${color} 14%, transparent)`,
+      }}
+    >
+      {STAGE_LABELS[stage]}
+    </span>
+  );
+}
+
 function ArticleRow({
+  index,
   article,
   selected,
   isDragging,
@@ -210,6 +243,7 @@ function ArticleRow({
   onRename,
   onDelete,
 }: {
+  index: number;
   article: Article;
   selected: boolean;
   isDragging: boolean;
@@ -258,8 +292,11 @@ function ArticleRow({
           position: "relative",
         }}
       >
-        <span style={{ width: 22, display: "inline-flex", justifyContent: "center", color: "var(--text-muted)" }}>
-          <ArticleIcon size={13} />
+        <span
+          data-testid="article-row-number"
+          style={{ minWidth: 22, flexShrink: 0, textAlign: "right", paddingRight: 4, fontSize: 12, color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }}
+        >
+          {index + 1}.
         </span>
         {renaming ? (
           <input
@@ -292,7 +329,7 @@ function ArticleRow({
               fontSize: 13,
               color: "var(--text-secondary)",
               display: "flex",
-              alignItems: "baseline",
+              alignItems: "center",
               gap: 8,
               padding: "2px 0",
             }}
@@ -300,8 +337,13 @@ function ArticleRow({
             <span data-testid="article-row-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
               {article.title.trim() || "Untitled article"}
             </span>
-            <span data-testid="article-row-summary" style={{ fontSize: 11, color: "var(--text-muted)", whiteSpace: "nowrap", marginLeft: "auto" }}>
-              {articleSummary(article)}
+            <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+              <StagePill stage={articleStage(article)} />
+              {articleSummary(article) && (
+                <span data-testid="article-row-summary" style={{ fontSize: 11, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                  {articleSummary(article)}
+                </span>
+              )}
             </span>
           </button>
         )}

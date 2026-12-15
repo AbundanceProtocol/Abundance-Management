@@ -115,6 +115,8 @@ How it works: `src/local/reminderTimes.ts` computes the reminders from all tasks
 3. **Chain**: starting from the destination, press **Add the step before** to add the step the reader needs just before it, and repeat until you reach the opening. Steps are shown in reading order, and each one keeps its "built #" (the order you wrote it). Each step has the question it answers, the belief the reader ends with, why it's needed, a role, an escalation and the evidence needed. The opening (concrete problem and hook question) sits at the top.
 4. **Check**: say whether the chain connects; if not, list the breaks (between which steps, the problem, detail and a suggested fix). A checklist shows the rules from the method (3–7 loops, one step that confronts the blocking belief, ending on resolution, and so on).
 
+In the list, each article has a number for its place (drag to reorder) and a tag for its stage: **Not started**, **Conclusion**, **Belief** or **Chain**, the furthest step you have written anything in.
+
 **Copy as outline** copies the plan as Markdown. Articles save as you type, sync between the phone and the PC, and are included in backups. Each article is stored and synced as its own record, so editing different articles on two devices never overwrites either.
 
 ## Your data

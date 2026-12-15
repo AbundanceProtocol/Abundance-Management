@@ -208,12 +208,33 @@ export function checkArticle(a: Article): RuleCheck[] {
   ];
 }
 
-/** One-line status for the list row. */
+export type ArticleStage = "not_started" | "conclusion" | "belief" | "chain";
+
+export const STAGE_LABELS: Record<ArticleStage, string> = {
+  not_started: "Not started",
+  conclusion: "Conclusion",
+  belief: "Belief",
+  chain: "Chain",
+};
+
+const filled = (...vals: string[]) => vals.some((v) => v.trim() !== "");
+
+/** The furthest step of the backward workflow that has anything in it (the title doesn't count). */
+export function articleStage(a: Article): ArticleStage {
+  if (a.loops.length > 0 || filled(a.opening.concreteProblem, a.opening.hookQuestion)) return "chain";
+  if (a.blockingBelief.type !== "" || filled(a.blockingBelief.whyReadersHoldIt, ...a.blockingBelief.beliefs)) return "belief";
+  if (filled(a.destination.statement, a.destination.openQuestion)) return "conclusion";
+  return "not_started";
+}
+
+/** Extra detail for the list row once the article is in the Chain stage ("" otherwise). */
 export function articleSummary(a: Article): string {
+  if (articleStage(a) !== "chain") return "";
   const n = a.loops.length;
-  const parts = [`${n} loop${n === 1 ? "" : "s"}`];
-  if (a.chainConnects === true) parts.push("connects ✓");
-  else if (a.chainConnects === false) parts.push(`${a.breaks.length} break${a.breaks.length === 1 ? "" : "s"}`);
+  const loops = `${n} loop${n === 1 ? "" : "s"}`;
+  if (a.chainConnects === true) return `${loops} ✓`;
+  const parts = [loops];
+  if (a.chainConnects === false) parts.push(`${a.breaks.length} break${a.breaks.length === 1 ? "" : "s"}`);
   return parts.join(" · ");
 }
 

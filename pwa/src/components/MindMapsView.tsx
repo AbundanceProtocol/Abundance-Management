@@ -19,7 +19,6 @@ import {
   MiniMap,
   useNodesState,
   useEdgesState,
-  addEdge,
   MarkerType,
   Handle,
   Position,
@@ -279,6 +278,8 @@ type MindMapNodeData = {
   onDelete: (id: string) => void;
   onToggleComplete: (id: string) => void;
   onSelect: (id: string, additive: boolean) => void;
+  /** Double-tap: select this node and open its details panel. */
+  onOpenDetails: (id: string) => void;
   onInlineEditChange: (id: string, editing: boolean) => void;
 };
 
@@ -357,6 +358,9 @@ function selectWordInInputAtPoint(input: HTMLInputElement, clientX: number): voi
  * reconciliation could fire `onSelectionChange` back at us and re-enter the update cycle. As
  * context it's pure read-only view state, so it can't participate in that loop at all.
  */
+/** Two taps closer together than this count as a double-tap. */
+const DOUBLE_TAP_MS = 500;
+
 const SiblingBadgeContext = createContext<ReadonlyMap<string, number>>(new Map());
 
 function MindMapNodeComponent({ id, data }: NodeProps<Node<MindMapNodeData>>) {
@@ -381,6 +385,11 @@ function MindMapNodeComponent({ id, data }: NodeProps<Node<MindMapNodeData>>) {
   const editingBodyRef = useRef(editingBody);
   const editStartLabelRef = useRef(data.label);
   const editStartBodyRef = useRef(data.body ?? "");
+  /**
+   * When a single click started inline editing. A second click within DOUBLE_TAP_MS is a
+   * double-click on the node: the edit is cancelled and the details panel opens instead.
+   */
+  const clickEditStartedAtRef = useRef(0);
   draftRef.current = draft;
   bodyDraftRef.current = bodyDraft;
   editingRef.current = editing;
@@ -490,6 +499,25 @@ function MindMapNodeComponent({ id, data }: NodeProps<Node<MindMapNodeData>>) {
     setEditingBody(false);
   };
 
+  /** Drops an edit that a click started a moment ago (no change saved) and opens the details. */
+  const cancelClickEditAndOpenDetails = () => {
+    if (liveSaveTimerRef.current) {
+      clearTimeout(liveSaveTimerRef.current);
+      liveSaveTimerRef.current = null;
+    }
+    if (editingRef.current) {
+      setDraft(editStartLabelRef.current);
+      setEditing(false);
+    }
+    if (editingBodyRef.current) {
+      setBodyDraft(editStartBodyRef.current);
+      setEditingBody(false);
+    }
+    clickEditStartedAtRef.current = 0;
+    data.onOpenDetails(id);
+  };
+  const justStartedByClick = () => Date.now() - clickEditStartedAtRef.current < DOUBLE_TAP_MS;
+
   const style = nodeVisualStyle(data.kind, data.outlineColor);
   const isTextOnly = data.kind === "text";
   const hasBody = Boolean((data.body ?? "").trim());
@@ -500,6 +528,11 @@ function MindMapNodeComponent({ id, data }: NodeProps<Node<MindMapNodeData>>) {
       onClick={(e) => {
         e.stopPropagation();
         data.onSelect(id, e.shiftKey || e.metaKey || e.ctrlKey);
+      }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        if (e.shiftKey || e.metaKey || e.ctrlKey) return;
+        data.onOpenDetails(id);
       }}
       style={{
         ...style,
@@ -654,6 +687,10 @@ function MindMapNodeComponent({ id, data }: NodeProps<Node<MindMapNodeData>>) {
             onBlur={commit}
             onDoubleClick={(e) => {
               e.stopPropagation();
+              if (justStartedByClick()) {
+                cancelClickEditAndOpenDetails();
+                return;
+              }
               selectWordInInputAtPoint(e.currentTarget, e.clientX);
             }}
             onKeyDown={(e) => {
@@ -699,29 +736,16 @@ function MindMapNodeComponent({ id, data }: NodeProps<Node<MindMapNodeData>>) {
                   : Math.min(range.startOffset, data.label.length);
                 pendingLabelSelectionRef.current = { start: offset, end: offset };
               }
+              clickEditStartedAtRef.current = Date.now();
               setEditing(true);
             }}
             onDoubleClick={(e) => {
               e.stopPropagation();
-              if (editing && inputRef.current) {
+              if (editing && inputRef.current && !justStartedByClick()) {
                 selectWordInInputAtPoint(inputRef.current, e.clientX);
                 return;
               }
-              const range = caretRangeFromPoint(e.clientX, e.clientY);
-              if (range?.startContainer.nodeType === Node.TEXT_NODE) {
-                const nodeText = range.startContainer.textContent ?? "";
-                const isPlaceholder = !data.label && nodeText === "Untitled";
-                if (isPlaceholder) {
-                  pendingLabelSelectionRef.current = { start: 0, end: 0 };
-                } else {
-                  const { start, end } = wordOffsetsInText(nodeText, range.startOffset);
-                  pendingLabelSelectionRef.current = {
-                    start: Math.min(start, data.label.length),
-                    end: Math.min(end, data.label.length),
-                  };
-                }
-              }
-              setEditing(true);
+              cancelClickEditAndOpenDetails();
             }}
             style={{
               userSelect: "none",
@@ -792,13 +816,11 @@ function MindMapNodeComponent({ id, data }: NodeProps<Node<MindMapNodeData>>) {
             onPointerDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => {
               e.stopPropagation();
-              if (editingBody) {
+              if (editingBody && !justStartedByClick()) {
                 if (bodyRef.current) selectWordAtPoint(e.clientX, e.clientY, bodyRef.current);
                 return;
               }
-              pendingCaretRef.current = null;
-              pendingWordSelectRef.current = { x: e.clientX, y: e.clientY };
-              setEditingBody(true);
+              cancelClickEditAndOpenDetails();
             }}
             onClick={(e) => {
               if (editingBody) {
@@ -814,6 +836,7 @@ function MindMapNodeComponent({ id, data }: NodeProps<Node<MindMapNodeData>>) {
               if (!viewportNarrow || !hasBody) {
                 e.stopPropagation();
                 pendingCaretRef.current = { x: e.clientX, y: e.clientY };
+                clickEditStartedAtRef.current = Date.now();
                 setEditingBody(true);
               }
             }}
@@ -962,6 +985,7 @@ function toFlowNodes(
     onDelete: (id: string) => void;
     onToggleComplete: (id: string) => void;
     onSelect: (id: string, additive: boolean) => void;
+    onOpenDetails: (id: string) => void;
     onInlineEditChange: (id: string, editing: boolean) => void;
   },
   taskMap?: Map<string, TaskItem>,
@@ -2266,6 +2290,8 @@ export default function MindMapsView() {
   const [selectedMapId, setSelectedMapId] = useState<string | null>(initialMapId);
   /** Ordered list of selected node ids: plain click replaces it (max 1); shift/cmd-click adds/removes. */
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  /** The node whose details panel is open. Only a double-tap opens it; a tap just selects. */
+  const [detailsNodeId, setDetailsNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [connectNote, setConnectNote] = useState<string | null>(null);
 
@@ -2403,6 +2429,7 @@ export default function MindMapsView() {
     onDelete: (id: string) => void;
     onToggleComplete: (id: string) => void;
     onSelect: (id: string, additive: boolean) => void;
+    onOpenDetails: (id: string) => void;
     onInlineEditChange: (id: string, editing: boolean) => void;
   }>({
     onLabelChange: () => {},
@@ -2411,6 +2438,7 @@ export default function MindMapsView() {
     onDelete: () => {},
     onToggleComplete: () => {},
     onSelect: () => {},
+    onOpenDetails: () => {},
     onInlineEditChange: () => {},
   });
 
@@ -2887,6 +2915,13 @@ export default function MindMapsView() {
     });
   }, []);
 
+  const onOpenDetails = useCallback((nodeId: string) => {
+    setSelectedEdgeId(null);
+    setConnectNote(null);
+    setSelectedNodeIds([nodeId]);
+    setDetailsNodeId(nodeId);
+  }, []);
+
   const onEdgeClick = useCallback((event: React.MouseEvent, edge: Edge) => {
     event.stopPropagation();
     setSelectedNodeIds((prev) => (prev.length === 0 ? prev : EMPTY_SELECTION));
@@ -2939,9 +2974,10 @@ export default function MindMapsView() {
       onDelete: null as unknown as (id: string) => void,
       onToggleComplete,
       onSelect: onSelectNode,
+      onOpenDetails,
       onInlineEditChange,
     }),
-    [onLabelChange, onBodyChange, onToggleComplete, onSelectNode, onInlineEditChange],
+    [onLabelChange, onBodyChange, onToggleComplete, onSelectNode, onOpenDetails, onInlineEditChange],
   );
 
   const onAddChild = useCallback(
@@ -3240,39 +3276,40 @@ export default function MindMapsView() {
         return;
       }
 
-      const next = mapNodes.map((n) =>
-        n.id === params.target
-          ? {
-              ...n,
-              parentId: params.source ?? n.parentId,
-              parentEdgeLineType: null,
-              parentLinkSourceSide: sourceSide,
-              parentLinkTargetSide: targetSide,
-            }
-          : n,
-      );
-      const childNode = next.find((n) => n.id === params.target);
-      const stroke = childNode
-        ? parentEdgeStrokeStyle(childNode)
-        : { strokeWidth: 2 as const };
-      const sourceNode = params.source
-        ? mapNodes.find((n) => n.id === params.source)
-        : undefined;
-      const c = sourceNode ? nodeOutlineColor(sourceNode) : edgeColor(0);
-      setEdges((eds) =>
-        addEdge(
-          {
-            ...params,
-            type: lineType,
-            style: { stroke: c, ...stroke },
-            markerEnd: {
-              type: MarkerType.ArrowClosed,
-              color: c,
-            },
-          },
-          eds,
-        ),
-      );
+      // Linking back (2 → 1 when 1 → 2 exists) replaces the old arrow instead of adding a second
+      // one. Task-linked connectors follow the Tasks hierarchy, so those stay as they are.
+      const sourceBefore = mapNodes.find((n) => n.id === params.source);
+      const reverses = !!sourceBefore && sourceBefore.parentId === params.target;
+      if (reverses && (sourceBefore?.taskId || targetBefore?.taskId)) {
+        setConnectNote("This connector follows the Tasks hierarchy and can't be reversed here.");
+        return;
+      }
+
+      const next = mapNodes.map((n) => {
+        if (n.id === params.target) {
+          return {
+            ...n,
+            parentId: params.source ?? n.parentId,
+            parentEdgeLineType: null,
+            parentLinkSourceSide: sourceSide,
+            parentLinkTargetSide: targetSide,
+          };
+        }
+        if (reverses && n.id === params.source) {
+          return {
+            ...n,
+            parentId: null,
+            parentEdgeLineType: null,
+            parentEdgeStroke: null,
+            parentLinkSourceSide: null,
+            parentLinkTargetSide: null,
+          };
+        }
+        return n;
+      });
+      // Rebuild every arrow from the data, so a node's old arrow disappears when it gets a new
+      // parent (before, it stayed on screen until the map was reloaded).
+      setEdges(toFlowEdges(next, lineType));
       scheduleSave(next);
     },
     [setEdges, getLatestMapNodes, scheduleSave, upsertMap],
@@ -4670,13 +4707,16 @@ export default function MindMapsView() {
       </div>
 
       {/* Detail panel */}
-      {selectedNode ? (
+      {selectedNode && selectedNode.id === detailsNodeId ? (
         <NodeDetailPanel
           node={selectedNode}
           mapDefaultEdgeLineType={mapEdgeDefault}
           allTasks={tasks}
           linkedTask={selectedLinkedTask}
-          onClose={() => setSelectedNodeIds([])}
+          onClose={() => {
+            setDetailsNodeId(null);
+            setSelectedNodeIds([]);
+          }}
           onUpdateNode={onUpdateNode}
           onMoveNode={moveNode}
           canMoveUp={canMoveUp}
